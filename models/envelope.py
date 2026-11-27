@@ -1,6 +1,6 @@
-
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from models.header import HEADER
+from models.crypto_profile import CryptoProfile, DEFAULT_PROFILE
 @dataclass(frozen=True) #frozen=True makes the dataclass immutable after creation, which is important for security and integrity of the envelope data
 #it is not a problem for us in case of blockchain reorganization because in that case we will create new envelopes from the replay state, not modify the already existent ones
 class Envelope:
@@ -30,9 +30,15 @@ class Envelope:
     note_ciphertexts: tuple[bytes, ...]
     recovery_ciphertext: bytes
     proof: bytes
+    profile: CryptoProfile = field( #we use field() to set a default value for the profile attribute, which is the DEFAULT_PROFILE defined in models/crypto_profile.py
+    default=DEFAULT_PROFILE, #here we set the default value for the profile attribute to DEFAULT_PROFILE, which is defined in models/crypto_profile.py. This allows us to use a default cryptographic profile for the envelope if none is provided during initialization.
+    repr=False, #repr=false means that the profile attribute will not be included in the string representation of the Envelope object. This is useful for keeping the output concise and focused on the main attributes of the envelope.
+    compare=False, #compare = false means that the profile attribute will not be used in comparison operations (like equality checks) between Envelope objects. This is important because the profile is not part of the envelope's core data and should not affect comparisons.
+)
 
     def __post_init__(self):
-
+        if not isinstance(self.profile, CryptoProfile):
+            raise TypeError("Profile must be a CryptoProfile instance.")
         # Header
         if not isinstance(self.header, bytes):
             raise TypeError("Header must be bytes.")
@@ -113,17 +119,17 @@ class Envelope:
             if not isinstance(nf, bytes):
                 raise TypeError("Each nullifier must be bytes.")
 
-            if len(nf) != 32:
-                raise ValueError("Each nullifier must be 32 bytes.")
+            if len(nf) != self.profile.nullifier_size:
+                raise ValueError(f"Each nullifier must be {self.profile.nullifier_size} bytes."
+                )
 
         # Ephemeral public key validation
         for pk in self.ephemeral_public_keys:
             if not isinstance(pk, bytes):
                 raise TypeError("Each ephemeral public key must be bytes.")
 
-            if len(pk) != 32:
-                raise ValueError(
-                    "Each ephemeral public key must be 32 bytes."
+            if len(pk) != self.profile.point_size:
+                raise ValueError(f"Each ephemeral public key must be "f"{self.profile.point_size} bytes."
                 )
 
         # Note ciphertext validation
@@ -131,16 +137,15 @@ class Envelope:
             if not isinstance(ct, bytes):
                 raise TypeError("Each note ciphertext must be bytes.")
 
-            if len(ct) != 67:
-                raise ValueError(
-                    "Each note ciphertext must be 67 bytes."
+            if len(ct) != self.profile.note_ciphertext_size:
+                raise ValueError(f"Each note ciphertext must be "f"{self.profile.note_ciphertext_size} bytes."
                 )
 
         # Sender recovery ciphertext
         if not isinstance(self.recovery_ciphertext, bytes):
             raise TypeError("Recovery ciphertext must be bytes.")
 
-        expected_recovery_length = 64 * output_count + 16
+        expected_recovery_length = (self.profile.recovery_ciphertext_size(output_count))
 
         if len(self.recovery_ciphertext) != expected_recovery_length:
             raise ValueError(
@@ -151,8 +156,9 @@ class Envelope:
         if not isinstance(self.proof, bytes):
             raise TypeError("Proof must be bytes.")
 
-        if len(self.proof) != 192:
-            raise ValueError("Proof must be 192 bytes.")
+        if len(self.proof) != self.profile.proof_size:
+            raise ValueError(f"Proof must be {self.profile.proof_size} bytes."
+            )
 
     @property
     def input_count(self) -> int:

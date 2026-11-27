@@ -12,8 +12,9 @@
 #These values can be found in the paper at the end of the page 43.
 
 from models.envelope import Envelope
+from models.crypto_profile import CryptoProfile, DEFAULT_PROFILE
 
-def decode_envelope(data: bytes) -> Envelope:
+def decode_envelope(data: bytes, profile: CryptoProfile = DEFAULT_PROFILE) -> Envelope:
     """
     Decodes a canonical serialized Envelope.
 
@@ -25,6 +26,9 @@ def decode_envelope(data: bytes) -> Envelope:
         raise TypeError("Serialized envelope must be bytes.")
 
     offset = 0
+
+    if not isinstance(profile, CryptoProfile):
+        raise TypeError("Profile must be a CryptoProfile instance.")
 
     def read_exact(size: int) -> bytes:
         nonlocal offset #nonlocal allows the inner function to modify the offset variable from the enclosing scope. This is necessary because we want to keep track of how many bytes we've read from the data as we decode the envelope.
@@ -70,39 +74,40 @@ def decode_envelope(data: bytes) -> Envelope:
 
 
     # Check that enough bytes remain for the nullifiers
-    if input_count > (len(data) - offset) // 32: #here we check if the number of input nullifiers specified by input_count can fit in the remaining bytes of data. Each nullifier is 32 bytes, so we divide the remaining length of data by 32 to see how many nullifiers can fit. If input_count exceeds this number, it means there are not enough bytes left to read all the nullifiers, and we raise a ValueError.
+    if input_count > (len(data) - offset) // profile.nullifier_size: #we check if the number of inputs (input_count) is greater than the number of complete nullifiers that can fit in the remaining bytes of data. The expression (len(data) - offset) // profile.nullifier_size calculates how many complete nullifiers can be read from the remaining data. If input_count exceeds this value, it means there aren't enough bytes left to read all the nullifiers, and we raise a ValueError.
         raise ValueError("Invalid nullifier vector length.")
 
     nullifiers = tuple(
-        read_exact(32)
+        read_exact(profile.nullifier_size)
         for _ in range(input_count)
-    )
+)
 
     # Check that enough bytes remain for the public keys
-    if output_count > (len(data) - offset) // 32:
+    if output_count > (len(data) - offset) // profile.point_size:
         raise ValueError("Invalid ephemeral public key vector length.")
 
     ephemeral_public_keys = tuple(
-        read_exact(32)
+        read_exact(profile.point_size)
         for _ in range(output_count)
     )
 
     # Check that enough bytes remain for the note ciphertexts
-    if output_count > (len(data) - offset) // 67:
+    if output_count > (
+        len(data) - offset
+    ) // profile.note_ciphertext_size:
         raise ValueError("Invalid note ciphertext vector length.")
 
     note_ciphertexts = tuple(
-        read_exact(67)
+        read_exact(profile.note_ciphertext_size)
         for _ in range(output_count)
     )
 
     # Sender-recovery ciphertext:
-    # 64 bytes per output plus one 16-byte authentication tag
-    recovery_length = 64 * output_count + 16
+    recovery_length = profile.recovery_ciphertext_size(output_count)
+
     recovery_ciphertext = read_exact(recovery_length)
 
-    # Proof
-    proof = read_exact(192)
+    proof = read_exact(profile.proof_size)
 
     # No trailing data is allowed
     if offset != len(data):
@@ -116,6 +121,7 @@ def decode_envelope(data: bytes) -> Envelope:
         note_ciphertexts=note_ciphertexts,
         recovery_ciphertext=recovery_ciphertext,
         proof=proof,
+        profile=profile
     )
 
 

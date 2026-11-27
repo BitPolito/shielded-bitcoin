@@ -1,81 +1,90 @@
-# Stato del progetto Shielded Bitcoin
+# Shielded Bitcoin — Project Status
 
-## 1. Cosa è già fissato e cosa manca
+> **Status update — November 27, 2026.** **Phase 1 is complete within its structural scope.** Development continues on **`main`**. The first experimental cryptographic suite will be **Jubjub + BLS12-381**, with a Rust/arkworks backend exposed to Python through PyO3. **Baby Jubjub + BN254** will be implemented only after the first suite is complete, for comparative benchmarks. The team has agreed to use **Poseidon for hashes and derivations verified inside the ZK circuit**; where this replaces the paper's HKDF-SHA256 hierarchy, it is an explicit BitPolito deviation that requires a concrete specification and security analysis. Historical PoC findings below are retained as reference material, not adopted automatically as project decisions.
 
-Il paper contiene una specifica logica piuttosto dettagliata, ma non definisce completamente una suite crittografica concreta. È quindi necessario distinguere tra le scelte già indicate dal paper e le decisioni tecniche ancora da prendere.
+## 1. What the paper specifies and what remains open
 
-### 1.1 Scelte già presenti nel paper
+The paper provides a reasonably detailed logical protocol, but does not completely specify a concrete cryptographic suite. We must distinguish requirements stated by the paper from implementation choices made by BitPolito.
 
-| Elemento | Scelta del paper |
+### 1.1 Requirements stated by the paper
+
+| Component | Paper specification |
 |---|---|
-| Gerarchia delle chiavi | HKDF-SHA256 con label domain-separated |
-| ZK proof system | Groth16 (profilo Appendix A) |
-| Publication carrier del profilo A | Un singolo output OP_RETURN |
-| Serializzazione | Encoding canonico definito in Appendix A.5 |
-| Anchor window raccomandata | W = 100, K_min = 1 |
-| Wallet seed raccomandato | 32 byte casuali |
-| Diversifier | 11 byte |
+| Key hierarchy | HKDF-SHA256 with domain-separated labels |
+| Zero-knowledge proof system | Groth16 (Appendix A profile) |
+| Publication carrier, Profile A | One OP_RETURN output |
+| Serialization | Canonical encoding defined in Appendix A.5 |
+| Recommended anchor window | `W = 100`, `K_min = 1` |
+| Recommended wallet seed | 32 uniformly random bytes |
+| Diversifier | 11 bytes |
 
-### 1.2 Scelte ancora da definire concretamente
+### 1.2 Concrete choices still requiring specification
 
-| Elemento | Decisione necessaria |
+| Component | Required decision / current direction |
 |---|---|
-| `H_body` | Definire la funzione hash concreta |
-| `H_leaf` | Definire hash e parametri per il Merkle tree |
-| Proof backend | Scegliere curva e backend Groth16 |
-| Circuit implementation | Definire gadget e aritmetizzazione |
-| AEAD | Scegliere una costruzione concreta compatibile con i requisiti |
-| KDF delle cifrature | Definire una key schedule concreta |
-| Nullifier derivation | Istanziare concretamente la funzione richiesta |
-| Encoding | Definire parametri e convenzioni complete per la suite scelta |
+| `H_body` | Specify the concrete hash function and domain separation |
+| `H_leaf` | Specify the hash function and Merkle-tree parameters |
+| Proof backend | **First:** Jubjub + BLS12-381 with Rust/arkworks and PyO3; **later:** Baby Jubjub + BN254 for benchmarks |
+| Circuit implementation | Define gadgets and arithmetization; use Poseidon for functions checked in-circuit, as an explicit deviation where the paper specifies HKDF-SHA256 |
+| AEAD | Select a concrete construction satisfying the protocol's security requirements |
+| Encryption KDF | Specify the key schedule for encryption and recovery |
+| Nullifier derivation | Instantiate the required function consistently across the wallet and circuit |
+| Encoding | Freeze canonical representations and conventions for the chosen suite |
 
-## 2. Regole di codifica
+## 2. Encoding rules
 
-| Elemento | Regola di codifica |
+| Element | Encoding rule |
 |---|---|
-| Interi a larghezza fissa | Little-endian |
-| Conteggi dei vettori | Bitcoin-style CompactSize canonico |
-| Elementi del campo finito | Codifica canonica a larghezza fissa |
-| Punti di curva | Un'unica codifica compressa canonica |
-| Ciphertext | Lunghezza fissa definita dal formato |
-| Vettori | Ordine crescente degli indici |
+| Fixed-width integers | Little-endian |
+| Vector counts | Canonical Bitcoin CompactSize |
+| Finite-field elements | Canonical fixed-width representation |
+| Curve points | One canonical compressed encoding per selected suite |
+| Ciphertexts | Profile-defined fixed lengths |
+| Vectors | Elements serialized in increasing index order |
 
-## 3. Piano di lavoro
+The structural parser currently enforces lengths and canonical CompactSize values. **Curve-point canonicality, subgroup checks and proof validity are not implied by a successful structural parse.**
 
-| Fase | Attività | Obiettivo |
+## 3. Development plan
+
+| Phase | Activity | Goal / status |
 |---|---|---|
-| 1 | Data model e serializzazione | Definire note, envelope, leaf e stato |
-| 2 | Key derivation | Implementare seed, chiavi e diversifier |
-| 3 | Note encryption | Implementare recipient e sender-recovery channel |
-| 4 | Merkle tree | Costruire append, root e Merkle witness |
-| 5 | Nullifier | Implementare derivazione e controllo anti-double-spend |
-| 6 | Transfer construction | Costruire body e `h_body` |
-| 7 | Circuit | Tradurre gli otto blocchi di Appendix B in vincoli |
-| 8 | Groth16 | Implementare setup, proving e verification |
-| 9 | Replay engine | Implementare acceptance pipeline e aggiornamenti atomici |
-| 10 | Wallet recovery | Decifrare e riconoscere le note |
+| 1 | Data model and serialization | **COMPLETE (structural scope):** notes, envelopes, leaves, state models, profiles, structural encoder/decoder |
+| 2 | Key derivation | **IN PROGRESS:** recover existing work, implement Jubjub, specify Poseidon derivations and `DiversifyHash`, add ECC tests |
+| 3 | Note encryption | Implement recipient encryption and sender-recovery channel |
+| 4 | Merkle tree | Implement append operations, roots and Merkle witnesses |
+| 5 | Nullifiers | Implement derivation and double-spend prevention |
+| 6 | Transfer construction | Build the transfer body and `h_body` |
+| 7 | Circuit | Translate the eight Appendix B blocks into constraints |
+| 8 | Groth16 | Implement setup, proving and verification |
+| 9 | Replay engine | Implement the acceptance pipeline and atomic state updates |
+| 10 | Wallet recovery | Decrypt and identify received/sent notes |
 
-## 4. Fase 1 — Data model e serializzazione
+## 4. Phase 1 — Data model and serialization
 
-### 4.1 Componenti e stato aggiornato
+### 4.1 Components and current status
 
-| Componente | Stato / attività |
+| Component | Status / work completed |
 |---|---|
-| `Note` | Modello logico implementato |
-| `TransferEnvelope` (`models/envelope.py`) | Modello e validazione strutturale implementati; validazione dei punti ancora da finalizzare |
-| `NoteLeaf` | Modello logico implementato |
-| `ReplayState` | Modello logico implementato |
-| `CanonicalSerializer` (`serialization/encoder.py`) | Implementato e sottoposto a test di round-trip e CompactSize |
-| `CanonicalParser` (`serialization/decoder.py`) | Implementato: canonicalità strutturale, conteggi, troncamenti, trailing bytes; punti/field non ancora validati crittograficamente |
-| `models/header.py` | Aggiunto localmente, header v1 di 6 byte |
+| `Note` | Logical model implemented |
+| `TransferEnvelope` (`models/envelope.py`) | **Structurally complete:** immutable envelope, variable arities, `CryptoProfile`-based length validation; cryptographic point checks deferred |
+| `NoteLeaf` | Logical model implemented |
+| `ReplayState` | Logical model implemented |
+| Canonical serializer (`serialization/encoder.py`) | **Structurally complete:** canonical field order, CompactSize, round-trip tests, profile consistency checks |
+| Canonical parser (`serialization/decoder.py`) | **Structurally complete:** profile-dependent lengths, canonical CompactSize, vector counts, truncation and trailing-byte rejection; cryptographic validation deferred |
+| `models/header.py` | Existing six-byte v1 header retained; the version is **not** used to distinguish benchmark suites |
+| `models/crypto_profile.py` | Implemented locally: immutable profile with field sizes and `recovery_ciphertext_size()` |
+| `tests/test_crypto_profile.py` | Implemented and tested locally: 128-byte experimental proof profile, encoder/decoder and negative tests |
 
-### 4.2 Struttura del progetto
+### 4.2 Project structure
+
+The following shows the Phase 1 files in the local development tree; Phase 2 modules are covered separately in §4.6.
 
 ```text
 shielded_bitcoin/
 ├── models/
 │   ├── note.py
 │   ├── header.py
+│   ├── crypto_profile.py
 │   ├── envelope.py
 │   ├── leaf.py
 │   └── replay_state.py
@@ -85,139 +94,157 @@ shielded_bitcoin/
 ├── tests/
 │   ├── test_models.py
 │   ├── test_envelope.py
+│   ├── test_crypto_profile.py
 │   ├── test_header.py
 │   ├── test_replay_state.py
 │   └── test_serialization.py
 └── main.py
 ```
 
-### 4.3 Obiettivo della fase
+### 4.3 Phase objective and completion criteria
 
-Completare i modelli logici e implementare il serializzatore e il parser canonici. La fase si considera completata quando i modelli rispettano il formato definito e i test verificano la correttezza della serializzazione e della deserializzazione, inclusi i casi non validi e i vincoli di canonicalità.
+The goal is to implement the logical data models and the canonical serializer/parser. Structural completion requires correct field ordering, round-trip behavior, validation of malformed input, canonical vector-count encoding and consistency of field lengths with the selected profile.
 
-**Stato:** parte strutturale completata, secondo i test locali riferiti dall'utente (tutti superati). La piena canonicalità dei punti e degli elementi di campo dipende dalla scelta della suite; non dichiarare questa porzione completata.
+**Status as of November 27, 2026: PHASE 1 COMPLETE within its structural scope.** The developer reported passing tests for `Envelope`, profile handling, encoder, decoder and the existing regression suite. An independent end-to-end run against the current GitHub repository has **not** been performed here. Mathematical point decoding, subgroup membership checks, Groth16 proof verification and final AEAD ciphertext sizes remain obligations of subsequent cryptographic phases.
 
-### 4.4 Decisioni BitPolito già adottate
+### 4.4 BitPolito implementation decisions already adopted
 
-- Header v1: `b"btc\x01\x00\x01"` = `btc` (3 byte) + version `uint16 little-endian` (2 byte) + type `0x01` (1 byte). La struttura dei sottocampi su 6 byte è una **scelta di profilo BitPolito**, non una suddivisione dei byte espressamente imposta dal paper.
-- Trasferimenti con **N >= 1, M >= 1**; arità strutturalmente variabili; nessun massimo N/M ancora fissato. È una **scelta BitPolito**, non un limite universale del paper.
-- Dimensioni provvisorie ricavate dalla stima 2→2 dell'Appendix A.4: nullifier 32 B, `pk_eph` 32 B, `ct_note` 67 B, `ct_out` `64M+16` B, proof 192 B. Il formato dovrà essere riesaminato rispetto alle primitive definitive.
+- **Header v1:** `b"btc\x01\x00\x01"` = `btc` (3 bytes) + version (2-byte little-endian `uint16`) + type `0x01` (1 byte). The six-byte subdivision is a **BitPolito profile choice**, not a byte layout mandated explicitly by the paper.
+- **Transfer arity:** `N >= 1`, `M >= 1`; the Python model accepts structurally variable input and output counts, with no fixed maximum yet. This is a **BitPolito choice**, not a universal requirement of the paper. Supported circuit arities must be specified later.
+- **Provisional illustrative sizes** from the Appendix A.4 2-input/2-output estimate: nullifier 32 B, `pk_eph` 32 B, `ct_note` 67 B, `ct_out` `64*M + 16` B and Groth16 proof 192 B. The encryption-related sizes are **not finalized**.
+
+### 4.5 Phase 1 closure — November 27, 2026
+
+- **Delivered structural functionality:** immutable `Envelope`, immutable `CryptoProfile`, profile-aware serializer/parser, canonical CompactSize, variable `N`/`M`, and rejection of malformed structural encodings.
+- **Current default profile:** illustrative Jubjub + BLS12-381 sizes: nullifier 32 B, compressed point 32 B, `ct_note` 67 B, `ct_out` `64*M + 16` B and compressed proof 192 B. Ciphertext lengths remain provisional pending AEAD design.
+- **Tests:** existing tests and the added profile, encoder, decoder and regression tests were reported as passing locally. This does **not** establish that the updated files have been pushed to GitHub.
+- **Versioning and workflow:** retain `VERSION = 1`; do not introduce a header-to-suite registry at this stage. Work on **`main` only**, implementing Jubjub + BLS12-381 first and Baby Jubjub + BN254 later. Git branches are development mechanisms, not on-chain consensus identifiers.
+- **Deferred to cryptographic integration:** canonical mathematical point decoding, group/subgroup validation, Groth16 proof verification, AEAD validation and operational constraints on supported `N`/`M`.
+
+### 4.6 Phase 2 continuation — existing key-derivation code
+
+The earlier `key-derivation` branch contains `key_derivation/params.py`, `curve.py`, `keys.py`, `address.py`, plus `tests/test_keys.py`, `tests/test_address.py` and `tests/vectors.json`. At the time of inspection, this work had **not** been integrated into `main`; the branches had diverged. The Phase 2 files should be recovered selectively rather than merging an outdated Phase 1 snapshot.
+
+| Module | Observed state | Next action |
+|---|---|---|
+| `params.py` | Provisional HKDF labels and `TAG_DIVERSIFY`; `POINT_LEN = 33` | Set Jubjub's 32-byte point encoding and define domain tags and Poseidon parameters |
+| `curve.py` | `Scalar` uses a provisional secp256k1 order and big-endian encoding; point operations are stubs | Use the actual Jubjub subgroup order, canonical scalar rules and a real curve backend with subgroup validation |
+| `keys.py` | HKDF-SHA256 key hierarchy and capability types already modeled | Preserve capability separation; explicitly redesign and test the derivations checked inside the circuit using Poseidon |
+| `address.py` | `derive_address`, `derive_pk_d_from_spend` and ownership rule implemented at interface level | Integrate a specified `DiversifyHash` and Jubjub scalar multiplication |
+| `tests/test_keys.py` | Tests and vectors correspond to the provisional HKDF/secp256k1 parameter choices | Regenerate and validate vectors only after fixing the final derivation conventions |
+| `tests/test_address.py` | Tests skipped while ECC operations remain unimplemented | Enable tests against Jubjub and add invalid-point/subgroup tests |
+
+**PM agreement:** Poseidon for the hash/derivation relationships verified in the circuit; SHA-256 may be used outside the circuit where consistent with the final protocol. **Elligator 2** is only a candidate point-mapping technique relevant to `DiversifyHash`, **not** a KDF. The intended implementation uses **Rust/arkworks and PyO3** for cryptographic operations and circuits, while Python retains the metaprotocol, wallet logic and orchestration. Any departure from a paper-defined primitive must be documented as such.
 
 ---
 
-## 5. Decisioni crittografiche ancora aperte
+## 5. Cryptographic architecture, prior research and remaining decisions
 
-**Stato al 20 novembre 2026:** la struttura dei dati della Fase 1 è implementata e testata, ma non abbiamo ancora scelto tutte le primitive necessarie a validare crittograficamente gli Envelope. La Fase 2 (key derivation) è iniziata su un branch separato, ma dipende soprattutto dalla scelta della curva e della codifica delle chiavi.
+**Status as of November 27, 2026:** Phase 1 is structurally complete. The PM agreed to implement **Jubjub + BLS12-381 first**, followed by **Baby Jubjub + BN254 only after the first implementation is complete**, to enable comparative benchmarking. Work currently remains on `main`; the old `key-derivation` branch holds Phase 2 source files to import selectively. No complete suite has been validated for production use.
 
-**Nessuna delle tre alternative esaminate sotto è stata approvata da BitPolito.** Le caratteristiche attribuite alla PoC di bitsagarob derivano da `PROFILE.md` e dai file sorgente del suo repository; non significano che quella PoC sia sicura o perfettamente conforme al paper.
+**Selection status:** Jubjub + BLS12-381 is approved for the **first experimental implementation**; Baby Jubjub + BN254 is the **second benchmark candidate**. secp256k1 + BLS12-381 is **not** in the current implementation plan. Findings about `bitsagarob/shielded-btc-probe` below describe that repository and do **not** imply that its construction is secure or fully paper-compliant.
 
-### 5.1 Prima di confrontare le opzioni: cinque termini essenziali
+### 5.1 Five concepts needed to evaluate curve choices
 
-- **Curva delle note:** la curva ellittica usata per generare gli indirizzi di ricezione, le chiavi pubbliche effimere (`pk_eph`) e il segreto condiviso ECDH usato per cifrare le note. Non è necessariamente la curva usata per Groth16.
-- **Curva di Groth16:** la curva *pairing-friendly* usata dal sistema di prove zero-knowledge. Determina, fra l'altro, la dimensione della prova e il **campo del circuito**, cioè l'insieme di numeri sui quali vengono eseguite direttamente le operazioni del circuito.
-- **Campo nativo / non nativo:** quando le coordinate della curva delle note appartengono al campo del circuito, le operazioni sono più semplici da verificare. Altrimenti occorre rappresentare ogni numero con più parti e simulare le operazioni modulari, aumentando la complessità.
-- **Gadget:** implementazione di un'operazione (per esempio SHA-256, moltiplicazione di un punto o cifratura) tramite vincoli del circuito Groth16. Una funzione veloce in Python non è necessariamente veloce *dentro* una prova.
-- **Codifica canonica:** un unico modo valido per convertire un punto o un numero in byte. Verificare che una chiave occupi 32 byte **non basta**: occorre anche verificare che rappresenti un punto valido nel sottogruppo richiesto.
+- **Note curve:** elliptic curve used for recipient addresses, ephemeral public keys (`pk_eph`) and ECDH shared secrets for note encryption. It need not be the same curve as Groth16's pairing curve.
+- **Groth16 curve:** the **pairing-friendly** curve underlying the proof system. It determines proof size and the **circuit field**, whose elements are manipulated natively by the arithmetic constraints.
+- **Native vs non-native field:** arithmetic is easier when the note curve's coordinate field coincides with the circuit field. Otherwise modular arithmetic must be emulated using multiple circuit elements, generally increasing constraint complexity.
+- **Gadget:** a representation of an operation (e.g. SHA-256, point multiplication or encryption) as circuit constraints. An operation that is cheap in Python or Rust can be expensive **inside a proof**.
+- **Canonical encoding:** a unique accepted byte representation of a point or field element. A 32-byte length check alone does **not** establish that the bytes encode a valid point in the required prime-order subgroup.
 
-### 5.2 Tre architetture possibili per le curve
+### 5.2 Three curve architectures considered
 
-Il paper non impone la curva delle note né la curva di Groth16. Le tre combinazioni che intendiamo valutare sono:
+The paper does not mandate a specific note curve or Groth16 curve. The following options were evaluated before selecting the first experimental implementation.
 
-| Alternativa | Come funziona e perché considerarla | Limiti e conseguenze concrete |
+| Option | Architecture and rationale | Limitations and consequences |
 |---|---|---|
-| **A — Jubjub + BLS12-381** | **Jubjub** gestisce indirizzi, ECDH e `pk_eph`; **BLS12-381** gestisce Groth16. Il campo delle coordinate di Jubjub coincide con il campo del circuito: i gadget sui punti risultano relativamente naturali. È una combinazione con precedente in Zcash Sapling. | Richiede implementazioni affidabili di Jubjub e dei gadget, disponibili più facilmente in ecosistemi nativi che in puro Python. Le chiavi pubbliche compresse possono occupare **32 byte** e le prove Groth16 compresse **192 byte**: sono compatibili con le dimensioni del nostro modello attuale, ma non rendono automaticamente corretti gli altri campi. |
-| **B — Baby Jubjub + BN254** | **Baby Jubjub** gestisce le chiavi; **BN254** gestisce Groth16. Anche qui il campo delle coordinate della curva delle note coincide con quello del circuito. L'ecosistema Circom mette a disposizione componenti utili alla sperimentazione. | Il pairing BN254 offre un margine di sicurezza inferiore a quello generalmente attribuito a BLS12-381 (circa **100 bit**, come stima indicativa, non garanzia). Una chiave compressa può occupare **32 byte**; una prova Groth16 compressa circa **128 byte**, quindi il nostro campo `proof` da 192 byte andrebbe rivisto. |
-| **C — secp256k1 + BLS12-381** | **secp256k1** è la curva usata da Bitcoin per le chiavi e le firme; **BLS12-381** resta la curva di Groth16. La familiarità con Bitcoin e le librerie ECC diffuse sono i vantaggi principali. | Il campo di secp256k1 è diverso da quello del circuito BLS12-381: verificare ECDH e moltiplicazioni di punti richiede aritmetica **non nativa**, normalmente più complessa e costosa. Una chiave compressa SEC1 misura **33 byte**; un formato x-only da 32 byte richiederebbe convenzioni aggiuntive. La prova BLS12-381 compressa resta **192 byte**. |
+| **A — Jubjub + BLS12-381** | **Jubjub** handles addresses, ECDH and `pk_eph`; **BLS12-381** handles Groth16. Jubjub's coordinate field matches the circuit field, simplifying point gadgets. Zcash Sapling provides a relevant precedent. | Reliable point operations and circuit gadgets are more readily available in native ecosystems than in pure Python. Compressed public keys may be **32 B** and compressed Groth16 proofs **192 B**, matching our illustrative sizes without determining ciphertext formats. **Selected first.** |
+| **B — Baby Jubjub + BN254** | **Baby Jubjub** handles note keys and **BN254** handles Groth16. The note curve's coordinate field is native to BN254's circuit field; the Circom ecosystem offers useful experimental components. | BN254's pairing security is commonly estimated below BLS12-381 (approximately **100-bit** security as an indicative estimate, not a guarantee). Compressed points may be **32 B** and compressed Groth16 proofs approximately **128 B**, requiring a different proof-size profile. **Selected second, for later benchmarking.** |
+| **C — secp256k1 + BLS12-381** | secp256k1 is familiar from Bitcoin keys and signatures; BLS12-381 remains the Groth16 curve. Widely available ECC libraries could be reused. | secp256k1 arithmetic is **non-native** in the BLS12-381 circuit field, leading to costlier gadgets. SEC1-compressed points are **33 B**; 32-byte x-only representations require additional conventions. BLS12-381 proofs remain **192 B**. **Not in the current plan.** |
 
-**Sicurezza:** secp256k1 e Jubjub sono gruppi progettati per un livello di sicurezza dell'ordine di 128 bit nelle rispettive applicazioni, ma la sicurezza dell'intero sistema dipende anche dalla curva della prova, dalle primitive cifranti, dai gadget, dalla validazione dei punti e dal setup. Non è corretto attribuire “128 bit di sicurezza” al protocollo completo soltanto perché si è scelta una curva.
+**Security:** A note curve with roughly 128-bit classical discrete-log security does not automatically confer 128-bit security on the full protocol. The proof curve, cipher, gadgets, canonical decoding and trusted setup all matter.
 
-**Prestazioni:** A e B evitano una parte dell'aritmetica non nativa richiesta da C. Non abbiamo benchmark equivalenti delle tre alternative sullo stesso circuito: quindi **non riportiamo tempi o numeri di vincoli inventati per B e C**. In tutti i casi, HKDF-SHA256 e l'algoritmo di cifratura da verificare nel circuito potrebbero dominare il costo della prova.
+**Performance:** A and B avoid much of the non-native point arithmetic required by C. No equivalent benchmark of all options using the **same circuit** has yet been obtained; therefore performance differences must be measured, not inferred from unrelated examples. Cipher and hash gadgets can dominate proving costs.
 
-**Python:** per tutte e tre le alternative possiamo continuare a sviluppare in Python modelli, wallet, serializzazione, replay e test. Per i gadget e Groth16 è però necessario verificare se usare un backend nativo richiamato da Python. L'esistenza di librerie Python per la semplice moltiplicazione su curva non implica la disponibilità di un prover Groth16 completo.
+**Python integration:** Models, wallet logic, serialization, replay and tests remain in Python. ECC operations, Groth16 proving and circuit gadgets need a concrete implementation; basic Python curve libraries do not necessarily include a complete Groth16 prover. The selected direction is Rust/arkworks, wrapped via PyO3.
 
-**Valutazione provvisoria:** A è la candidata più coerente con il formato attuale e con la PoC studiata; B è l'alternativa pratica più interessante; C richiede una motivazione specifica per giustificare i costi dell'aritmetica non nativa. **Non è ancora una decisione.**
+### 5.3 Findings from `bitsagarob/shielded-btc-probe`
 
-### 5.3 Cosa ha scelto davvero la PoC `bitsagarob/shielded-btc-probe`
+The reference proof of concept is written in **Rust** and uses **arkworks**. Its `PROFILE.md` and the implementation modules `src/keys.rs`, `src/note.rs`, `src/envelope.rs`, `src/circuit.rs`, `src/prover.rs`, `src/poseidon.rs` and `tests/gadget_costs.rs` were previously examined. The following describes **the PoC**, not decisions automatically adopted by BitPolito.
 
-La PoC è scritta in **Rust** e utilizza **arkworks**. Ho confrontato le dichiarazioni di [PROFILE.md](https://github.com/bitsagarob/shielded-btc-probe/blob/master/PROFILE.md) con i file `src/keys.rs`, `src/note.rs`, `src/envelope.rs`, `src/circuit.rs`, `src/prover.rs`, `src/poseidon.rs` e `tests/gadget_costs.rs`.
-
-| Componente | Scelta della PoC | Perché è importante per noi |
+| Component | PoC choice | Relevance / limitation for BitPolito |
 |---|---|---|
-| **Curve e prova** | Jubjub per chiavi/ECDH; BLS12-381 per Groth16; prova compressa da **192 byte**. | Dimostra una possibile integrazione concreta dell'**alternativa A**, ma in Rust, non in Python. |
-| **Hash Poseidon** | Utilizza Poseidon per varie funzioni: note, nullifier, foglie, `H_body` e operazioni nel circuito. Configurazione dichiarata: larghezza 3, rate 2, 8 round completi, 57 parziali, esponente 5. | Poseidon consente gadget aritmetici più agevoli di molte primitive byte-oriented; i **parametri e i tag** devono comunque essere definiti e verificati. |
-| **Gerarchia delle chiavi** | HKDF-SHA256 in alcuni passaggi esterni al circuito; sostituzione con **Poseidon** per derivare `sk_nf`, `vk_in` e `sk_view` nel circuito. | **Divergenza dal paper:** la gerarchia richiede HKDF-SHA256. Non possiamo copiare la soluzione della PoC mantenendo una dichiarazione di piena conformità. |
-| **Scalari** | Scalar Jubjub codificati su **32 byte little-endian**; riduzione modulare per alcune derivazioni, estrazione dei 250 bit bassi per altre. | Il branch del nostro collega usa attualmente **32 byte big-endian** e ordine secp256k1 provvisorio: sono convenzioni da unificare prima dell'integrazione. |
-| **`DiversifyHash`** | Ricerca deterministica di un punto Jubjub a partire dal diversifier, con Poseidon, tentativi successivi e trattamento del cofattore. | È **una scelta della PoC**, non l'algoritmo imposto dal paper. Occorrono specifica, controlli sul sottogruppo e test del gadget. |
-| **Cifratura della nota (`ct_note`)** | Due elementi cifrati più un tag, ottenuti con una costruzione stream + MAC su Poseidon: **96 byte**. | Il nostro modello usa **67 byte**. La costruzione della PoC non dimostra automaticamente tutte le proprietà di *key commitment*, *key privacy* e robustezza richieste dal paper. |
-| **Recupero del mittente (`ct_out`)** | ChaCha20-Poly1305 con chiave/nonce derivati tramite HKDF; dimensione **64M + 16 byte**. | La misura coincide col nostro modello, ma le proprietà di sicurezza richieste vanno valutate nel contesto della costruzione completa. |
-| **Arità** | Circuito a **2 input e 2 output**, con convenzioni per input fittizi. | Il nostro modello è volutamente variabile: non vogliamo ereditare automaticamente il limite 2→2. |
-| **Header** | Magic `sbp`, versione 1 byte, tipo 1 byte, byte riservato 1 byte. | **Non interoperabile** col nostro header `btc` + versione uint16 LE + tipo. La differenza è intenzionale nella PoC. |
-| **Setup Groth16** | Generato da un **seed fisso e pubblico**. | **Insecure by design:** chiunque conosce il materiale che permette di falsificare prove. Da non utilizzare per custodire valore. |
-| **Estensioni** | Mint e peg-out gestiti tramite componenti aggiuntivi e operatore. | Sono estensioni fuori dal transfer base oggetto del nostro piano iniziale. |
+| **Curves and proof** | Jubjub for note keys/ECDH and BLS12-381 for Groth16; **192-byte** compressed proof | Demonstrates a concrete Rust integration of Option A; does not provide our Python binding or security assurance |
+| **Poseidon hashing** | Used for note-related operations, nullifiers, leaves, `H_body` and circuit computations; stated configuration: width 3, rate 2, 8 full rounds, 57 partial rounds, exponent 5 | Circuit-friendly arithmetic, but parameters and domain tags still need explicit specification and review |
+| **Key hierarchy** | HKDF-SHA256 for some external derivations; **Poseidon** replaces derivations of `sk_nf`, `vk_in`, `sk_view` inside the circuit | **Deviation from the paper's HKDF-SHA256 key hierarchy**; must not be presented as literal compliance |
+| **Scalars** | 32-byte **little-endian** Jubjub scalar encodings; modular reduction for some derivations, low-250-bit extraction for others | The old `key-derivation` branch uses 32-byte **big-endian** scalars and a provisional secp256k1 order; conventions must be reconciled |
+| **`DiversifyHash`** | Deterministic Poseidon-based search for a Jubjub point using successive candidates and cofactor handling | A **PoC-specific construction**, not a concrete algorithm mandated by the paper; requires subgroup, encoding and gadget analysis |
+| **Recipient ciphertext (`ct_note`)** | Poseidon-based stream/MAC construction producing two ciphertext field elements and one tag: **96 B** | Our provisional format assumes **67 B**. The PoC does not establish key commitment, key privacy and note-opening robustness merely by providing encryption |
+| **Sender recovery (`ct_out`)** | ChaCha20-Poly1305 with HKDF-derived key/nonce; **`64*M + 16` B** | Size matches our illustrative model; required security properties still need assessment |
+| **Arity** | **2-input/2-output** circuit with dummy-input conventions | Our Python model supports variable counts; the PoC's fixed arity must not become an accidental protocol restriction |
+| **Header** | `sbp` magic, one-byte version, one-byte type, one reserved byte | **Not interoperable** with BitPolito's `btc` + 16-bit little-endian version + type header |
+| **Groth16 setup** | Produced from a **fixed public seed** | **Insecure by design for real value:** public toxic waste makes forged proofs possible |
+| **Extensions** | Additional operator-mediated mint and peg-out functionality | Outside our initial base-transfer scope |
 
-#### Prestazioni riportate dall'autore della PoC
+#### Performance reported by the PoC author
 
-Per il circuito **2→2** attuale, su server x86-64 con build Rust `release`:
+The following numbers were reported for the **2→2** circuit on an x86-64 server using a Rust `release` build. They are **not BitPolito measurements**.
 
-| Misura | Risultato riportato |
+| Metric | Reported result |
 |---|---:|
-| Vincoli R1CS (operazioni elementari verificate dal circuito) | **96.039** |
-| Generazione della prova con 1 thread | **9,5–9,8 s** |
-| Generazione della prova con 16 thread | **1,7–1,9 s** |
-| Verifica della prova | **2,5 ms** |
-| Dimensione della proving key | **56 MB** |
-| Dimensione Envelope 2→2 senza payout | **669 byte** |
-| Dimensione Envelope 2→2 illustrata nel paper | **610 byte** |
+| R1CS constraints | **96,039** |
+| Proof generation, 1 thread | **9.5–9.8 s** |
+| Proof generation, 16 threads | **1.7–1.9 s** |
+| Proof verification | **2.5 ms** |
+| Proving key size | **56 MB** |
+| 2→2 Envelope size without payout | **669 B** |
+| 2→2 Envelope estimate in the paper | **610 B** |
 
-I **59 byte** di differenza fra gli Envelope derivano, secondo `PROFILE.md`, da due ciphertext note più lunghi (29 byte in più ciascuno) e da 1 byte aggiuntivo per un campo payout.
+According to `PROFILE.md`, the **59-byte** envelope difference comes from two note ciphertexts that are each 29 bytes longer, plus one additional payout byte. The benchmark concerns the PoC **as implemented**, not a fully paper-compliant system.
 
-Il benchmark misura **la PoC nella forma descritta**, non una versione pienamente conforme al paper né una soluzione Python.
+The PoC author also provides the following **estimates extrapolated from gadget costs**, which must not be mistaken for measured end-to-end runs:
 
-L'autore riporta anche queste **stime**, ricavate da gadget e da estrapolazioni, che non vanno scambiate con prove end-to-end misurate:
+- Replacing three in-circuit Poseidon-based derivations with **HKDF-SHA256**: approximately **792,262 total constraints** (~8.2× baseline), with an estimated **~16 s** of proving on 16 threads.
+- Replacing Poseidon note encryption with an illustrative byte-oriented construction: approximately **736,815 total constraints** (~7.7× baseline), **without** thereby establishing the paper's AEAD security properties.
+- Combining the principal estimated changes: approximately **1.89 million constraints**, a **~1.1 GB** proving key and **~37 s** estimated proving time on 16 threads.
 
-- Sostituire con **tre HKDF-SHA256 in-circuit** le derivazioni oggi eseguite con Poseidon: circa **792.262 vincoli totali** (~8,2 volte la baseline), con proving stimato ~16 secondi su 16 thread.
-- Sostituire la cifratura Poseidon delle note con una costruzione byte-oriented esemplificativa: circa **736.815 vincoli totali** (~7,7 volte la baseline), **senza** garantire per questo che la costruzione soddisfi tutti i requisiti AEAD del paper.
-- Applicare insieme le principali modifiche stimate dall'autore: circa **1,89 milioni di vincoli**, proving key ~**1,1 GB** e ~**37 secondi** stimati su 16 thread.
+**Engineering lesson:** operations that are inexpensive outside the circuit may become expensive constraints. The PoC helps identify bottlenecks, but it does not justify replacing cryptographic primitives without specifying and analyzing the resulting scheme.
 
-**Lezione pratica:** riprodurre la logica del paper nel circuito può essere molto più costoso di implementare le stesse primitive fuori dal circuito. La PoC è utile per individuare i punti critici, **non** per scegliere una scorciatoia crittografica senza una giustificazione formale.
+### 5.4 Remaining decisions — implementation implications
 
-### 5.4 Tutte le decisioni ancora da prendere — spiegate in modo operativo
-
-Questa tabella elenca ciò che serve decidere, senza ripetere l'intero confronto fra curve.
-
-| Decisione | Che cosa significa concretamente | Indicazione e stato |
+| Decision | What must be specified | Status / guidance |
 |---|---|---|
-| **Curva delle note + curva Groth16** | Quali gruppi usiamo per chiavi/ECDH e per le prove; la scelta determina i campi del circuito e il formato dei punti. | **Da decidere per primi.** Confrontare A, B e C; A è prima candidata. |
-| **Formato di chiavi e proof** | Quanti byte occupano, come sono codificate e quali byte il parser deve rifiutare. | **Fase 1 aperta.** Oggi assumiamo 32 B per `pk_eph` e 192 B per proof. Servono decodifica canonica e controlli di sottogruppo. |
-| **`ScalarFromBytes` e `BytesToField`** | Come una sequenza di byte diventa uno scalare/elemento di campo; scegliere endianness e regole per valori fuori intervallo/zero. | **Fase 2 aperta.** Native Python e circuito devono ottenere esattamente gli stessi risultati. |
-| **HKDF wallet** | Come deriviamo `sk_master`, `sk_spend`, `sk_nf`, `vk_in`, `vk_out`, `sk_view` a partire dal seed/altre chiavi. | **HKDF-SHA256 fissato dal paper.** Definire salt e label esatte; non sostituirlo con Poseidon senza cambiare la specifica. |
-| **`DiversifyHash`** | Come il diversifier di 11 byte viene trasformato in un punto di curva `G_d` valido. | **Aperto.** Scegliere algoritmo e regole per punti invalidi e sottogruppo. |
-| **`H_body`** | Hash dei byte canonici dell'Envelope (senza proof), usato per legare la prova a quel trasferimento. | **Aperto.** SHA-256 oppure una costruzione circuit-friendly; definire esattamente byte e domain separation. |
-| **`H_leaf` e Merkle hash** | Come otteniamo l'identificatore di una nota e come combiniamo i nodi dell'albero. | **Aperto.** Poseidon/Poseidon2 sono candidati; servono parametri, profondità dell'albero, nodi vuoti e codifica degli input. |
-| **`H_rho`, `H_eph` e nullifier** | Come deriviamo casualità di nota, chiave effimera e identificatore pubblico di spesa senza rivelare l'autorità di spesa. | **Aperto.** Richiedono domain separation e, per il nullifier, proprietà di PRF/binding; non basta chiamare qualunque hash. |
-| **Recipient encryption (`ct_note`)** | Come cifriamo `(v,d,r_seed)` usando ECDH, con verifica della stessa cifratura nel circuito. | **Critico.** Deve soddisfare anche key privacy, key commitment e note-opening robustness. Non scegliere automaticamente AES-GCM o ChaCha20-Poly1305 “semplici”. |
-| **Sender recovery (`ct_out`)** | Come il mittente recupera le note inviate tramite `vk_out`, senza rivelare la sua identità. | **Aperto.** Definire KDF, nonce, dati associati e AEAD con le proprietà richieste; controllare la dimensione `64M+16`. |
-| **Arità supportate dal circuito** | Quali combinazioni N/M il prover può dimostrare; ogni forma deve avere una corrispondente interfaccia di verifica. | **Aperto.** I modelli Python sono variabili, ma Groth16 non accetta automaticamente tutte le arità possibili. |
-| **Setup e limiti operativi** | Come generiamo in sicurezza proving/verifying key e quali payload/costi massimi accettiamo. | **Aperto.** Mai usare seed di setup pubblico in produzione; definire anche limiti di risorse e policy carrier. |
+| **Note curve + Groth16 curve** | Groups for note keys/ECDH and proving; determines circuit fields and point representations | **Decided for the first implementation:** Jubjub + BLS12-381. Baby Jubjub + BN254 follows later for benchmarks |
+| **Key and proof formats** | Byte widths, canonical encodings, invalid representations | **Phase 1 structural work complete.** Profiles parameterize lengths; mathematical point/subgroup checks belong to the crypto backend |
+| **`ScalarFromBytes` / `BytesToField`** | Endianness, out-of-range values, reduction/rejection rules and zero handling | **Open in Phase 2.** Native operations and in-circuit gadgets must agree exactly |
+| **Wallet key derivation** | Derive `sk_master`, `sk_spend`, `sk_nf`, `vk_in`, `vk_out`, `sk_view` with fixed domain separation | **Explicit BitPolito deviation:** Poseidon for derivations verified in-circuit rather than the paper's HKDF-SHA256. Specify exactly which edges change and prove consistent outputs |
+| **`DiversifyHash`** | Map an 11-byte diversifier to a valid subgroup point `G_d` | **Open.** Evaluate mapping candidates, including applicability of Elligator 2, with subgroup and invalid-input behavior |
+| **`H_body`** | Hash canonical transfer-body bytes, excluding the proof, to bind the proof to the transfer | **Open.** SHA-256 or a circuit-friendly construction; fix byte layout and domain separation |
+| **`H_leaf` and Merkle hashing** | Hash a note leaf and combine Merkle nodes | **Open.** Poseidon/Poseidon2 candidates; define parameters, tree depth, empty nodes and input encodings |
+| **`H_rho`, `H_eph` and nullifier** | Derive note randomness, ephemeral keys and the public spend identifier | **Open.** Domain separation and PRF/binding requirements must be addressed |
+| **Recipient encryption (`ct_note`)** | ECDH-based encryption of `(v, d, r_seed)` with ciphertext consistency constraints | **Critical/open.** Must address key privacy, key commitment and note-opening robustness; do not assume conventional AEAD alone suffices |
+| **Sender recovery (`ct_out`)** | Recovery under `vk_out`, including KDF, nonce, associated data and authentication | **Open.** Validate construction and provisional `64*M + 16` sizing |
+| **Supported circuit arities** | Which `N`/`M` combinations have valid proving/verifying keys | **Open.** Variable Python vectors do not mean Groth16 supports arbitrary circuit arity without additional setup/design |
+| **Setup and operational limits** | Setup procedure, proving/verifying keys, payload and resource limits | **Open.** No publicly known setup toxic waste in production; enforce practical payload and carrier limits |
 
-### 5.5 Ordine consigliato di lavoro
+### 5.5 Recommended implementation sequence
 
-1. **Decidere l'architettura delle curve e il backend utilizzabile dal progetto Python.** È la scelta con più dipendenze.
-2. **Chiudere la canonicalità della Fase 1:** codifica e validazione dei punti, formato delle proof, elementi di campo, test negativi e vettori di test.
-3. **Finalizzare la Fase 2:** sostituire i placeholder del collega, definire scalar encoding, HKDF e `DiversifyHash`, mantenendo fedeltà al paper.
-4. **Progettare gli hash e le cifrature con il circuito in mente:** prima di implementare la Fase 3, verificare sicurezza richiesta e costo dei gadget.
-5. **Definire le arità Groth16 e il setup:** prima di dichiarare pronto un protocollo interoperabile.
+1. **Bring the existing Phase 2 sources onto `main` and implement the Jubjub/BLS12-381 backend.** Restore only `key_derivation/` and its tests from the historical branch, without merging stale Phase 1 files.
+2. **Implement cryptographic canonicality in the backend:** Jubjub scalar encoding, point decoding and subgroup checks, including negative test vectors. Do not reopen the completed structural data model.
+3. **Finish Phase 2:** remove provisional secp256k1 order/endianness; specify and implement Poseidon derivations (clearly identified as a paper deviation), `DiversifyHash` and the ownership relation `pk_d = [sk_view]G_d`.
+4. **Design hashes and ciphertexts with circuit costs and security in mind** before implementing Phase 3.
+5. **Specify supported Groth16 arities and a secure setup** before claiming an interoperable or production-ready protocol.
 
-### 5.6 Fonti da conservare
+### 5.6 Reference sources
 
-- Paper *Shielded Bitcoin: Private Transfers on the Bitcoin L1*: Sezioni 5–6, 9, 12–15, 17, 22.1; Appendici A e B.
-- [bitsagarob — PROFILE.md](https://github.com/bitsagarob/shielded-btc-probe/blob/master/PROFILE.md): scelte e divergenze dichiarate rispetto al paper.
-- [bitsagarob — RUNS.md](https://github.com/bitsagarob/shielded-btc-probe/blob/master/RUNS.md): prove di esecuzione descritte dall'autore.
-- [bitsagarob — keys.rs](https://github.com/bitsagarob/shielded-btc-probe/blob/master/src/keys.rs), [note.rs](https://github.com/bitsagarob/shielded-btc-probe/blob/master/src/note.rs), [circuit.rs](https://github.com/bitsagarob/shielded-btc-probe/blob/master/src/circuit.rs), [prover.rs](https://github.com/bitsagarob/shielded-btc-probe/blob/master/src/prover.rs), [poseidon.rs](https://github.com/bitsagarob/shielded-btc-probe/blob/master/src/poseidon.rs).
-- [Zcash Protocol Specification](https://zips.z.cash/protocol/protocol.pdf): Jubjub / Sapling.
+- **Shielded Bitcoin: Private Transfers on the Bitcoin L1**, §§5–6, 9, 12–15, 17, 22.1 and Appendices A–B.
+- [bitsagarob — PROFILE.md](https://github.com/bitsagarob/shielded-btc-probe/blob/master/PROFILE.md): stated choices and deviations from the paper.
+- [bitsagarob — RUNS.md](https://github.com/bitsagarob/shielded-btc-probe/blob/master/RUNS.md): author-reported execution results.
+- PoC source code: [keys.rs](https://github.com/bitsagarob/shielded-btc-probe/blob/master/src/keys.rs), [note.rs](https://github.com/bitsagarob/shielded-btc-probe/blob/master/src/note.rs), [circuit.rs](https://github.com/bitsagarob/shielded-btc-probe/blob/master/src/circuit.rs), [prover.rs](https://github.com/bitsagarob/shielded-btc-probe/blob/master/src/prover.rs), [poseidon.rs](https://github.com/bitsagarob/shielded-btc-probe/blob/master/src/poseidon.rs).
+- [Zcash Protocol Specification](https://zips.z.cash/protocol/protocol.pdf): Jubjub / Sapling background.
 - [EIP-2494](https://eips.ethereum.org/EIPS/eip-2494): Baby Jubjub.
 - [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869): HKDF.
-- [RFC 9380](https://www.rfc-editor.org/rfc/rfc9380): hash-to-curve.
-- [RFC 9771](https://www.rfc-editor.org/rfc/rfc9771): proprietà di commitment negli AEAD.
+- [RFC 9380](https://www.rfc-editor.org/rfc/rfc9380): hash-to-curve constructions.
+- [RFC 9771](https://www.rfc-editor.org/rfc/rfc9771): AEAD commitment properties.
 
-**Conclusione:** la priorità non è copiare una primitive della PoC, ma decidere una suite completa e documentabile in cui byte, chiavi, hash, cifrature e circuito implementino **la stessa relazione**. Finché non vengono scelte e verificate queste convenzioni, la Fase 1 è conclusa solo strutturalmente e la Fase 2 rimane parziale.
+**Conclusion:** **Phase 1 is complete for data models, structural validation, crypto-profile-dependent widths and serialization.** Cryptographic validity is deliberately deferred to subsequent phases. **Phase 2 is in progress**, prioritizing Jubjub + BLS12-381, followed by Baby Jubjub + BN254 for benchmarking. Any in-circuit Poseidon derivation replacing the paper's HKDF-SHA256 must be specified and analyzed as an explicit protocol deviation.

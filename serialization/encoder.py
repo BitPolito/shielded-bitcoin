@@ -12,18 +12,34 @@
 #These values can be found in the paper at the end of the page 43.
 
 from models.envelope import Envelope
+from models.crypto_profile import CryptoProfile
 
-def encode_envelope(envelope: Envelope) -> bytes:
+def encode_envelope(envelope: Envelope, profile: CryptoProfile | None = None,) -> bytes:
     """
     Serializes an Envelope using the canonical field order
     defined in Appendix A.3 and A.5.
+
+    The serialization format depends on the selected
+    cryptographic profile.
+
+    The profile is not serialized inside the envelope.
     """
 
     if not isinstance(envelope, Envelope):
         raise TypeError("Expected an Envelope instance.")
 
-    encoded = bytearray() #here we create a bytearray to hold the serialized data. A bytearray represents a mutable sequence of bytes, which is useful for building up the serialized representation of the Envelope.
+    if profile is None:
+        profile = envelope.profile
 
+    if not isinstance(profile, CryptoProfile):
+        raise TypeError("Profile must be a CryptoProfile instance.")
+
+    if profile != envelope.profile:
+        raise ValueError(
+            "The selected profile does not match the Envelope profile."
+        )
+
+    encoded = bytearray()
     # Fixed-width fields
     encoded.extend(envelope.header)  #the function extend is used to append the bytes of the header to the encoded bytearray. The header is expected to be a 6-byte field, as specified in the serialization rules.
     encoded.extend(envelope.hanchor.to_bytes(4, byteorder="little")) #from the hanchor we convert the integer value to a 4-byte little-endian and then we append it to the encoded bytearray.
