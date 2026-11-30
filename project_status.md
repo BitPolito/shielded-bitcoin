@@ -73,6 +73,23 @@ The following shows the Phase 1 files in the local development tree; Phase 2 mod
 ```text
 
 shielded_bitcoin/
+├── rust/
+
+│   ├── src/
+
+│   │   ├── lib.rs
+
+│   │   ├── poseidon.rs
+
+│   ├── Cargo.lock
+
+│   ├── Cargo.toml
+
+├── sbtc/
+
+│   ├── __init__.py
+
+├── pyproject.toml
 
 ├── models/
 
@@ -161,6 +178,37 @@ The earlier `key-derivation` branch supplied `key_derivation/params.py`, `curve.
 **Pending verification:** a subsequent strict `Scalar.from_canonical_bytes()` method and three additional tests were proposed, but their implementation and execution have **not yet been confirmed**. Do not count those tests as passing until the developer verifies them.
 
 **PM agreement:** Poseidon for the hash/derivation relationships verified in the circuit; SHA-256 may be used outside the circuit where consistent with the final protocol. **Elligator 2** is only a candidate point-mapping technique relevant to `DiversifyHash`, **not** a KDF. The intended implementation uses **Rust/arkworks and PyO3** for cryptographic operations and circuits, while Python retains the metaprotocol, wallet logic and orchestration. Any departure from a paper-defined primitive must be documented as such.
+
+### 4.8 Phase 2 continuation — Rust backend
+**Rust/arkworks and PyO3** are needed to implement **Poseidon** and continue with phase 2. A minimal working setup can be tested by running the following commands from the project's root:
+```sh
+maturin develop
+ls sbtc/*.so          # on Windows: sbtc\*.pyd
+python3 -c "from sbtc import _core as m; print(m.ping(), m.add(2, 3), bytes(m.echo_bytes(b'\x01\x02')))"
+```
+Expected output: `pong from Rust 5 b'\x01\x02'`.
+
+Suggested use: wrapper python files in `sbtc/`
+
+```py
+# sbtc/template.py
+from . import _core
+
+def echo(data: bytes) -> bytes:
+    """Return the same bytes (round trip through Rust)."""
+    return bytes(_core.echo_bytes(data))
+```
+
+```py
+# sbtc/__init__.py
+from .template import echo
+```
+
+```py
+# any file
+from sbtc import echo
+```
+Rust files must be recompiled with `maturin develop` every time they are modified. `maturin develop` is fast but does not optimize. Before benchmarks, use `maturin develop --release` to get the optimized executables.
 
 ---
 
