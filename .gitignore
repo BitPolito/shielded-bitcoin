@@ -218,3 +218,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# rust
+*.pdb
+*.pyd
+*.so
+*.dylib
