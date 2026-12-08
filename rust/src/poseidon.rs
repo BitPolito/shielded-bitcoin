@@ -5,9 +5,47 @@ use ark_crypto_primitives::sponge::poseidon::{
 };
 use ark_crypto_primitives::sponge::{Absorb, CryptographicSponge};
 use ark_ff::PrimeField;
-use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+
+pub const PROTOCOL_POSEIDON_RATE: usize = 2;
+pub const PROTOCOL_POSEIDON_FULL_ROUNDS: usize = 8;
+pub const PROTOCOL_POSEIDON_PARTIAL_ROUNDS: usize = 57;
+pub const PROTOCOL_POSEIDON_ALPHA: u64 = 5;
+
+/// Unica fonte di verità per la costruzione di PoseidonConfig su qualsiasi campo F.
+pub fn build_poseidon_config<F: PrimeField + Absorb>(
+    rate: usize,
+    full_rounds: usize,
+    partial_rounds: usize,
+    alpha: u64,
+) -> PoseidonConfig<F> {
+    let (ark, mds) = find_poseidon_ark_and_mds::<F>(
+        F::MODULUS_BIT_SIZE as u64,
+        rate,
+        full_rounds as u64,
+        partial_rounds as u64,
+        0,
+    );
+    PoseidonConfig {
+        full_rounds,
+        partial_rounds,
+        alpha,
+        ark,
+        mds,
+        rate,
+        capacity: 1,
+    }
+}
+
+pub fn default_poseidon_config<F: PrimeField + Absorb>() -> PoseidonConfig<F> {
+    build_poseidon_config(
+        PROTOCOL_POSEIDON_RATE,
+        PROTOCOL_POSEIDON_FULL_ROUNDS,
+        PROTOCOL_POSEIDON_PARTIAL_ROUNDS,
+        PROTOCOL_POSEIDON_ALPHA,
+    )
+}
 
 // =========================================================================
 // 1. defined on generic prime field F: PrimeField
@@ -18,24 +56,7 @@ pub struct GenericPoseidon<F: PrimeField + Absorb> {
 
 impl<F: PrimeField + Absorb> GenericPoseidon<F> {
     pub fn new(rate: usize, full_rounds: usize, partial_rounds: usize, alpha: u64) -> Self {
-        let (ark, mds) = find_poseidon_ark_and_mds::<F>(
-            F::MODULUS_BIT_SIZE as u64,
-            rate,
-            full_rounds as u64,
-            partial_rounds as u64,
-            0, // skip_matrices
-        );
-
-        let config = PoseidonConfig {
-            full_rounds,
-            partial_rounds,
-            alpha,
-            ark,
-            mds,
-            rate,
-            capacity: 1,
-        };
-
+        let config = build_poseidon_config::<F>(rate, full_rounds, partial_rounds, alpha);
         Self { config }
     }
 

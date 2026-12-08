@@ -14,7 +14,7 @@ import os
 from dataclasses import dataclass
 
 from . import params
-from .curve import Point, decode_point, encode_point, hash_to_curve, point_mul
+from ..sbtc.curve import Point, decode_point, encode_point, hash_to_curve, point_mul
 from .keys import SkSpend, VkIn, hkdf
 
 

@@ -13,7 +13,10 @@ extension-module = ["python", "pyo3/extension-module"]
 [dependencies]
 pyo3 = { version = "0.23", optional = true }
 ark-ff = "0.4"
+ark-ec = "0.4"
 ark-bls12-381 = "0.4"
 ark-bn254 = "0.4"
 ark-crypto-primitives = { version = "0.4", default-features = false, features = ["sponge"] }
 ark-serialize = "0.4"
+ark-ed-on-bls12-381 = { version = "0.4", features = ["r1cs"] }
+ark-ed-on-bn254 = { version = "0.4", features = ["r1cs"] }

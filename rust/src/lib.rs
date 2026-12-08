@@ -1,6 +1,7 @@
 use pyo3::prelude::*;
 
 mod poseidon;
+mod edwards;
 
 // placeholder code just to test setup
 //
@@ -28,5 +29,6 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(add, m)?)?;
     m.add_function(wrap_pyfunction!(echo_bytes, m)?)?;
     poseidon::register(m)?;
+    edwards::register(m)?;
     Ok(())
 }

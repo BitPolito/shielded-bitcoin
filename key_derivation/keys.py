@@ -19,7 +19,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from . import params
-from .curve import Scalar
+from ..sbtc.curve import Scalar
 
 #ikm stands for input key material, the input to the HKDF function, while the label are taken from params.py and are used to derive different keys from the same input key material.
 def hkdf(ikm: bytes, label: bytes) -> bytes:
