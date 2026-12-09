@@ -5,7 +5,9 @@ the circuit (changing it after the trusted setup means new keys, addresses and
 nullifiers).
 """
 
-PROFILE_VERSION = b"sbtc/v1"
+VERSION = b"sbtc/v1"
+PROFILE = "bls12_381"
+PROFILE_VERSION = VERSION + b"/" + PROFILE.encode("utf-8")
 
 # Domain-separation labels for HKDF. The paper only says they are "distinct and
 # fixed by the protocol": these strings are our own choice.

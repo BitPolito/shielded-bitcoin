@@ -19,7 +19,8 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from . import params
-from ..sbtc.curve import Scalar
+from sbtc import PoseidonHasher
+from sbtc.curve import get_curve, Curve, Scalar
 
 #ikm stands for input key material, the input to the HKDF function, while the label are taken from params.py and are used to derive different keys from the same input key material.
 def hkdf(ikm: bytes, label: bytes) -> bytes:
@@ -51,21 +52,36 @@ def hkdf(ikm: bytes, label: bytes) -> bytes:
 # These functions will be replaced only after the Poseidon parameters,
 # domain separation and field/byte encodings have been finalized.
 
+def domain_tag(label: bytes) -> bytes:
+    """Encodes a label (max 31 bytes) as canonical 32 byte LE field element."""
+    if not label or len(label) > 31:
+        raise ValueError("Label must be between 1 and 31 bytes.")
+    return label.ljust(32, b"\x00")
 
-def derive_sk_nf_bytes(spend_scalar_bytes: bytes) -> bytes:
+# input elements for poseidon must be canonical values for the used field
+def bytes32_to_two_limbs(digest: bytes) -> tuple[bytes, bytes]:
+    """Divides 32 bytes into 2 canonical 16 bytes values"""
+    if len(digest) != 32:
+        raise ValueError("Exactly 32 bytes are needed.")
+    lo = digest[:16].ljust(32, b"\x00")
+    hi = digest[16:].ljust(32, b"\x00")
+    return lo, hi
+
+def derive_sk_nf_bytes(spend_scalar_bytes: bytes, hasher: PoseidonHasher) -> bytes:
     """Derive the nullifier secret from the serialized spend scalar."""
-    return hkdf(spend_scalar_bytes, params.LABEL_NF)
+    lo, hi = bytes32_to_two_limbs(spend_scalar_bytes)
+    return hasher.hash([domain_tag(params.LABEL_NF), lo, hi])
 
 
-def derive_vk_in_bytes(spend_scalar_bytes: bytes) -> bytes:
+def derive_vk_in_bytes(spend_scalar_bytes: bytes, hasher: PoseidonHasher) -> bytes:
     """Derive the incoming viewing key from the serialized spend scalar."""
-    return hkdf(spend_scalar_bytes, params.LABEL_IN)
+    lo, hi = bytes32_to_two_limbs(spend_scalar_bytes)
+    return hasher.hash([domain_tag(params.LABEL_IN), lo, hi])
 
-
-def derive_sk_view(vk_in_bytes: bytes) -> Scalar:
+def derive_sk_view(vk_in_bytes: bytes, hasher: PoseidonHasher, curve: Curve) -> Scalar:
     """Derive the viewing scalar from the incoming viewing key."""
-    return Scalar.from_bytes(
-        hkdf(vk_in_bytes, params.LABEL_VIEW)
+    return curve.Scalar.from_bytes(
+        hasher.hash([domain_tag(params.LABEL_VIEW), vk_in_bytes])
     )
 class _Secret:
     """Base class for secret values: redacted repr, no accidental pickling."""
@@ -110,11 +126,17 @@ class SkNf(_Secret):
 class VkIn(_Secret):
     """READ-ONLY capability: detects and decrypts received notes."""
 
-    def sk_view(self) -> Scalar:
-        # Derive sk_view from the incoming viewing key.
-        # The derivation is currently implemented using HKDF-SHA256.
-        # It will be replaced with Poseidon to match the in-circuit gadget.
-        return derive_sk_view(self._b)
+    __slots__ = ("_profile",)
+
+    def __init__(self, data: bytes, profile: str = params.PROFILE):
+        super().__init__(data)
+        self._profile = profile
+
+    def sk_view(self, hasher: PoseidonHasher | None = None) -> Scalar:
+        """Derive sk_view from the incoming viewing key."""
+        h = hasher if hasher is not None else PoseidonHasher(curve=self._profile)
+        curve = get_curve(self._profile)
+        return derive_sk_view(self._b, h, curve)
 
 
 class VkOut(_Secret):
@@ -147,21 +169,25 @@ class SkSpend:
 class WalletKeys:
     """All capabilities derived from a single seed."""
 
-    __slots__ = ("sk_master", "sk_spend", "sk_nf", "vk_in", "vk_out")
+    __slots__ = ("sk_master", "sk_spend", "sk_nf", "vk_in", "vk_out", "profile")
 
-    def __init__(self, seed: bytes):
+    def __init__(self, seed: bytes, profile: str = params.PROFILE):
         if len(seed) != params.SEED_LEN:
             raise ValueError(f"the seed must be {params.SEED_LEN} bytes")
+
+        self.profile = profile
+        curve = get_curve(profile)
+        hasher = PoseidonHasher(curve=profile)
+
         self.sk_master = SkMaster(hkdf(seed, params.LABEL_MASTER))
         self.sk_spend = SkSpend(
-            Scalar.from_bytes(hkdf(self.sk_master.to_bytes(), params.LABEL_SPEND))
+            curve.Scalar.from_bytes(hkdf(self.sk_master.to_bytes(), params.LABEL_SPEND))
         )
         spend_ser = self.sk_spend.serialized()
 
-        # Derivations that must be consistent with the ZK circuit.
-        # Currently HKDF-based; Poseidon will replace these implementations.
-        self.sk_nf = SkNf(derive_sk_nf_bytes(spend_ser))
-        self.vk_in = VkIn(derive_vk_in_bytes(spend_ser))
+        # In-circuit consistent derivations using Poseidon
+        self.sk_nf = SkNf(derive_sk_nf_bytes(spend_ser, hasher=hasher))
+        self.vk_in = VkIn(derive_vk_in_bytes(spend_ser, hasher=hasher), profile=profile)
 
         # vk_out hangs from sk_master, NOT from sk_spend: a holder of vk_out
         # cannot reach the spend key.
