@@ -18,7 +18,7 @@ import hmac
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from . import params
+from key_derivation import params
 from sbtc import PoseidonHasher
 from sbtc.curve import get_curve, Curve, Scalar
 
@@ -67,16 +67,18 @@ def bytes32_to_two_limbs(digest: bytes) -> tuple[bytes, bytes]:
     hi = digest[16:].ljust(32, b"\x00")
     return lo, hi
 
-def derive_sk_nf_bytes(spend_scalar_bytes: bytes, hasher: PoseidonHasher) -> bytes:
+def derive_sk_nf_bytes(spend_scalar_bytes: bytes, hasher: PoseidonHasher | None = None) -> bytes:
     """Derive the nullifier secret from the serialized spend scalar."""
     lo, hi = bytes32_to_two_limbs(spend_scalar_bytes)
-    return hasher.hash([domain_tag(params.LABEL_NF), lo, hi])
+    h = hasher if hasher is not None else PoseidonHasher(curve=params.PROFILE)
+    return h.hash([domain_tag(params.LABEL_NF), lo, hi])
 
 
-def derive_vk_in_bytes(spend_scalar_bytes: bytes, hasher: PoseidonHasher) -> bytes:
+def derive_vk_in_bytes(spend_scalar_bytes: bytes, hasher: PoseidonHasher | None = None) -> bytes:
     """Derive the incoming viewing key from the serialized spend scalar."""
     lo, hi = bytes32_to_two_limbs(spend_scalar_bytes)
-    return hasher.hash([domain_tag(params.LABEL_IN), lo, hi])
+    h = hasher if hasher is not None else PoseidonHasher(curve=params.PROFILE)
+    return h.hash([domain_tag(params.LABEL_IN), lo, hi])
 
 def derive_sk_view(vk_in_bytes: bytes, hasher: PoseidonHasher, curve: Curve) -> Scalar:
     """Derive the viewing scalar from the incoming viewing key."""
