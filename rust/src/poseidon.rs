@@ -13,7 +13,6 @@ pub const PROTOCOL_POSEIDON_FULL_ROUNDS: usize = 8;
 pub const PROTOCOL_POSEIDON_PARTIAL_ROUNDS: usize = 57;
 pub const PROTOCOL_POSEIDON_ALPHA: u64 = 5;
 
-/// Unica fonte di verità per la costruzione di PoseidonConfig su qualsiasi campo F.
 pub fn build_poseidon_config<F: PrimeField + Absorb>(
     rate: usize,
     full_rounds: usize,
@@ -64,7 +63,7 @@ impl<F: PrimeField + Absorb> GenericPoseidon<F> {
         let mut field_inputs = Vec::with_capacity(inputs.len());
         for bytes in inputs {
             let elem = F::deserialize_compressed(&bytes[..]).map_err(|e| {
-                PyValueError::new_err(format!("Elemento di campo non valido: {e}"))
+                PyValueError::new_err(format!("Invalid field element: {e}"))
             })?;
             field_inputs.push(elem);
         }
@@ -76,7 +75,7 @@ impl<F: PrimeField + Absorb> GenericPoseidon<F> {
         let mut out = Vec::with_capacity(32);
         digest
             .serialize_compressed(&mut out)
-            .map_err(|e| PyValueError::new_err(format!("Errore di serializzazione: {e}")))?;
+            .map_err(|e| PyValueError::new_err(format!("Serialization error: {e}")))?;
 
         Ok(out)
     }

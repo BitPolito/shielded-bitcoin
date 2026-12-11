@@ -10,6 +10,40 @@ FieldInput = Union[int, bytes]
 BLS12_381_FR_MODULUS = 0x73EDA753299D7D483339D80809A1D80553BDA402FFFE5BFEFFFFFFFF00000001
 BN254_FR_MODULUS = 0x30644E72E131A029B85045B68181585D2833E84879B9709143E1F593F0000001
 
+MAX_PACK_BYTES = 31
+
+def pack31(data: bytes) -> bytes:
+    """Pack up to 31 bytes into a canonical 32-byte little-endian field element.
+
+    Cap inputs at 31 bytes (248 bits): strictly less than the prime field modulus p
+    on both BLS12-381 (255-bit) and BN254 (254-bit). This guarantees an injective
+    byte-to-field mapping without modular wrap-around collisions.
+    """
+    if len(data) > MAX_PACK_BYTES:
+        raise ValueError(
+            f"Input exceeds {MAX_PACK_BYTES}-byte injective limit: got {len(data)} bytes"
+        )
+    return data.ljust(32, b"\x00")
+
+
+def pack_fixed(data: bytes, expected_len: int) -> bytes:
+    """Pack a fixed-width protocol field (expected_len <= 31) into a 32-byte LE element."""
+    if expected_len > MAX_PACK_BYTES:
+        raise ValueError(
+            f"expected_len exceeds {MAX_PACK_BYTES}-byte limit: {expected_len}"
+        )
+    if len(data) != expected_len:
+        raise ValueError(f"Expected exactly {expected_len} bytes, got {len(data)}")
+    return data.ljust(32, b"\x00")
+
+
+def pack_bytes(data: bytes) -> list[bytes]:
+    """Chunk an arbitrary-length byte string into 31-byte canonical field elements."""
+    return [
+        pack31(data[i : i + MAX_PACK_BYTES])
+        for i in range(0, len(data), MAX_PACK_BYTES)
+    ]
+
 
 class PoseidonHasher:
     """High-level Python wrapper for the Rust/arkworks Poseidon implementation."""
