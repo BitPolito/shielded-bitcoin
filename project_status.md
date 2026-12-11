@@ -53,8 +53,9 @@ The structural parser currently enforces lengths and canonical CompactSize value
 | 9 | Replay engine | Implement the acceptance pipeline and atomic state updates |
 | 10 | Wallet recovery | Decrypt and identify received/sent notes |
 
-## 4. Phase 1 — Data model and serialization
-### 4.1 Components and current status
+## 4. Development status
+### 4.1 Phase 1 — Data model and serialization
+#### 4.1.1 Components and current status
 | Component | Status / work completed |
 |---|---|
 | `Note` | Logical model implemented |
@@ -67,29 +68,12 @@ The structural parser currently enforces lengths and canonical CompactSize value
 | `models/crypto_profile.py` | Implemented and pushed in Phase 1: immutable profile with field sizes and `recovery_ciphertext_size()` |
 | `tests/test_crypto_profile.py` | Implemented and pushed in Phase 1: 128-byte experimental proof profile, encoder/decoder and negative tests |
 
-### 4.2 Project structure
+#### 4.1.2 Project structure
 The following shows the Phase 1 files in the local development tree; Phase 2 modules are covered separately in §4.6.
 
 ```text
 
 shielded_bitcoin/
-├── rust/
-
-│   ├── src/
-
-│   │   ├── lib.rs
-
-│   │   ├── poseidon.rs
-
-│   ├── Cargo.lock
-
-│   ├── Cargo.toml
-
-├── sbtc/
-
-│   ├── __init__.py
-
-├── pyproject.toml
 
 ├── models/
 
@@ -129,19 +113,19 @@ shielded_bitcoin/
 
 ```
 
-### 4.3 Phase objective and completion criteria
+#### 4.1.3 Phase objective and completion criteria
 The goal is to implement the logical data models and the canonical serializer/parser. Structural completion requires correct field ordering, round-trip behavior, validation of malformed input, canonical vector-count encoding and consistency of field lengths with the selected profile.
 
 **Status as of November 28, 2026: PHASE 1 COMPLETE within its structural scope.** The Phase 1 changes and updated status document have been pushed to `main`, as reported by the developer. The local regression suite was run after recovering the Phase 2 sources, with **198 passed, 6 skipped** at the latest confirmed checkpoint. An independent end-to-end run of the developer's current local tree has **not** been performed here. Mathematical point decoding, subgroup membership checks, Groth16 proof verification and final AEAD ciphertext sizes remain obligations of subsequent cryptographic phases.
 
-### 4.4 BitPolito implementation decisions already adopted
+#### 4.1.4 BitPolito implementation decisions already adopted
 - **Header v1:** `b"btc\x01\x00\x01"` = `btc` (3 bytes) + version (2-byte little-endian `uint16`) + type `0x01` (1 byte). The six-byte subdivision is a **BitPolito profile choice**, not a byte layout mandated explicitly by the paper.
 
 - **Transfer arity:** `N >= 1`, `M >= 1`; the Python model accepts structurally variable input and output counts, with no fixed maximum yet. This is a **BitPolito choice**, not a universal requirement of the paper. Supported circuit arities must be specified later.
 
 - **Provisional illustrative sizes** from the Appendix A.4 2-input/2-output estimate: nullifier 32 B, `pk_eph` 32 B, `ct_note` 67 B, `ct_out` `64*M + 16` B and Groth16 proof 192 B. The encryption-related sizes are **not finalized**.
 
-### 4.5 Phase 1 closure — November 27, 2026
+#### 4.1.5 Phase 1 closure — November 27, 2026
 - **Delivered structural functionality:** immutable `Envelope`, immutable `CryptoProfile`, profile-aware serializer/parser, canonical CompactSize, variable `N`/`M`, and rejection of malformed structural encodings.
 
 - **Current default profile:** illustrative Jubjub + BLS12-381 sizes: nullifier 32 B, compressed point 32 B, `ct_note` 67 B, `ct_out` `64*M + 16` B and compressed proof 192 B. Ciphertext lengths remain provisional pending AEAD design.
@@ -152,7 +136,8 @@ The goal is to implement the logical data models and the canonical serializer/pa
 
 - **Deferred to cryptographic integration:** canonical mathematical point decoding, group/subgroup validation, Groth16 proof verification, AEAD validation and operational constraints on supported `N`/`M`.
 
-### 4.6 Phase 2 continuation — existing key-derivation code
+### 4.2 Phase 2 - Key derivation and address management
+#### 4.2.1 Phase 2 continuation — existing key-derivation code
 The earlier `key-derivation` branch supplied `key_derivation/params.py`, `curve.py`, `keys.py`, `address.py`, plus `tests/test_keys.py` and `tests/test_address.py`. These files were selectively restored into the developer's local `main` from the team repository without merging an outdated Phase 1 snapshot. The legacy `tests/vectors.json` was subsequently removed because it encoded provisional secp256k1/big-endian/HKDF assumptions. The Phase 2 changes are **local and awaiting the next commit/push**, not yet confirmed on remote `main`.
 
 | Module | Observed state | Next action |
@@ -164,7 +149,7 @@ The earlier `key-derivation` branch supplied `key_derivation/params.py`, `curve.
 | `tests/test_keys.py` | Scalar, wallet and capability tests pass with current provisional hierarchy; legacy vector tests removed; little-endian scalar test added | Add verified Jubjub canonical-decode and cross-backend vectors only after derivation conventions are fixed |
 | `tests/test_address.py` | **6 tests skipped** while ECC point operations remain unimplemented | Enable tests against Jubjub and add invalid-point/subgroup tests |
 
-### 4.7 Phase 2 implementation checkpoint — November 28, 2026
+#### 4.2.2 Phase 2 implementation checkpoint — November 28, 2026
 
 | Area | Confirmed local result | Remaining work |
 |---|---|---|
@@ -179,7 +164,7 @@ The earlier `key-derivation` branch supplied `key_derivation/params.py`, `curve.
 
 **PM agreement:** Poseidon for the hash/derivation relationships verified in the circuit; SHA-256 may be used outside the circuit where consistent with the final protocol. **Elligator 2** is only a candidate point-mapping technique relevant to `DiversifyHash`, **not** a KDF. The intended implementation uses **Rust/arkworks and PyO3** for cryptographic operations and circuits, while Python retains the metaprotocol, wallet logic and orchestration. Any departure from a paper-defined primitive must be documented as such.
 
-### 4.8 Phase 2 continuation — Rust backend
+#### 4.2.3 Rust backend
 **Rust/arkworks and PyO3** are needed to implement **Poseidon** and continue with phase 2. A minimal working setup can be tested by running the following commands from the project's root:
 ```sh
 maturin develop
@@ -211,6 +196,37 @@ from sbtc import echo
 Rust files must be recompiled with `maturin develop` every time they are modified. `maturin develop` is fast but does not optimize. Before benchmarks, use `maturin develop --release` to get the optimized executables.
 
 ---
+
+#### 4.2.4 Curve implementation
+|Module|Goal|Note|
+|---|---|---|
+|edwards.rs|implementation of curve operations and point encoding / decoding|the module contains a generic definition for Twisted Edwards curves with possibility to select the desired curve (Jubjub/BabyJubjub)|
+|curve.py|python wrapper for curve operations|possibility to select profile (bls12-381 / bn254)|
+
+#### 4.2.5 Poseidon implementation
+|Module|Goal|Note|
+|---|---|---|
+|poseidon.rs|implementation of Poseidon hashing|the module contains a generic definition for Poseidon hasher with possibility to select the desired field (bls12-381 / bn254) |
+|poseidon.py|python wrapper for Poseidon|possibility to select profile (bls12-381 / bn254)|
+
+Additional notes:
+- **Poseidon inputs** should be in chunks of at most 31 bytes (248 bits) because 32 byte chunks would be greater than the prime modulus p for both profiles (255 bits for bls12-381 and 254 for bn254). Arbitrary 32-byte (256-bit) inputs can exceed p and wrap around modulo p, mapping distinct byte strings (x and x + p) to the same field element. Restricting each chunk to 31 bytes (248 bits < p) ensures a strictly injective embedding with zero collision risk from modular reduction.
+- **Domain tag** should be passed to Poseidon as first input to partition each protocol context into an independent state trajectory before any user-controlled or variable-length inputs are processed. Placing the tag after variable inputs would allow crafted payloads to align across different contexts and produce cross-domain collisions.
+Additionaly, to ensure the Domain Tag is a valid field element, it should be parsed using `domain_tag(tag)` function from `keys.py` before passing it to Poseidon.
+
+#### 4.2.6 Key and address implementation
+|Module|Goal|Note|
+|---|---|---|
+|keys.py|wallet management and key derivation| sk_nf, vk_in, sk_view are now computed using Poseidon as per previous implementation decision|
+|address.py|definition of Address (d, pk_d), with diversifier generation and public key derivation |possibility to select profile (bls12-381 / bn254); TODO: check if secure random generator is needed for diversifier generation|
+
+
+#### 4.2.7 Phase 2 closure - December 11, 2026
+All modules needed for key derivation and address management have been implemented, with support for 2 different profiles (bls12-381 - Jubjub / bn254 - BabyJubjub). The protocol is not supposed to switch from one profile to another during execution, attempting to do so might lead to undefined behaviour. The profile should only be changed for benchmarks and should be fixed for final protocol.
+
+It is now possible to implement ECDH in note encryption module using `point_mul()` from `curve.py` and addresses and key derived from `address.py` and `keys.py` and continue with phase 3
+ 
+
 
 ## 5. Cryptographic architecture, prior research and remaining decisions
 **Status as of November 28, 2026:** Phase 1 is structurally complete. The PM agreed to implement **Jubjub + BLS12-381 first**, followed by **Baby Jubjub + BN254 only after the first implementation is complete**, to enable comparative benchmarking. Work remains on a single `main` development branch; the relevant Phase 2 sources have been imported into local `main` and are awaiting commit/push. No complete suite has been validated for production use.
