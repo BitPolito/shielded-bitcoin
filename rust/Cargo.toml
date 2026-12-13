@@ -20,3 +20,6 @@ ark-crypto-primitives = { version = "0.4", default-features = false, features = 
 ark-serialize = "0.4"
 ark-ed-on-bls12-381 = { version = "0.4", features = ["r1cs"] }
 ark-ed-on-bn254 = { version = "0.4", features = ["r1cs"] }
+dusk-safe = { version = "=0.4.0", features = ["encryption"] }
+zeroize = { version = "1", default-features = false }
+subtle = { version = "2.6", default-features = false }
