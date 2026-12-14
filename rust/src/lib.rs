@@ -4,6 +4,8 @@ mod poseidon;
 mod edwards;
 mod safe;
 mod htae;
+mod note_derivation;
+mod note_kdf;
 
 // placeholder code just to test setup
 //
@@ -34,5 +36,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     edwards::register(m)?;
     safe::register(m)?;
     htae::register(m)?;
+    note_derivation::register(m)?;
+    note_kdf::register(m)?;
     Ok(())
 }
