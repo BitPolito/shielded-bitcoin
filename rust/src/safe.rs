@@ -25,7 +25,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use subtle::ConstantTimeEq;
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::poseidon::default_poseidon_config;
 
@@ -211,7 +211,7 @@ pub fn derive_public_nonce(
     sponge.squeeze_field_elements::<Fr>(1)[0]
 }
 
-fn decode_field(raw: &[u8], label: &str) -> PyResult<Fr> {
+pub(crate) fn decode_field(raw: &[u8], label: &str) -> PyResult<Fr> {
     if raw.len() != FIELD_BYTES {
         return Err(PyValueError::new_err(format!(
             "{label}: expected exactly {FIELD_BYTES} canonical bytes"
@@ -221,14 +221,22 @@ fn decode_field(raw: &[u8], label: &str) -> PyResult<Fr> {
         .map_err(|_| PyValueError::new_err(format!("{label}: invalid field encoding")))
 }
 
-fn encode_field<'py>(py: Python<'py>, value: &Fr) -> PyResult<Bound<'py, PyBytes>> {
-    let mut bytes = Vec::with_capacity(FIELD_BYTES);
-    value.serialize_compressed(&mut bytes).map_err(|_| {
-        PyValueError::new_err("field serialization failed")
-    })?;
-    let out = PyBytes::new(py, &bytes);
-    bytes.zeroize();
-    Ok(out)
+pub(crate) fn encode_field<'py>(
+    py: Python<'py>,
+    value: &Fr,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let mut bytes = Zeroizing::new(
+        Vec::with_capacity(FIELD_BYTES)
+    );
+
+    value.serialize_compressed(&mut *bytes)
+        .map_err(|_| {
+            PyValueError::new_err(
+                "field serialization failed"
+            )
+        })?;
+
+    Ok(PyBytes::new(py, bytes.as_slice()))
 }
 
 /// Low-level *SAFE-only* Python entry point. Returns (c0, c1, tag).
@@ -236,40 +244,78 @@ fn encode_field<'py>(py: Python<'py>, value: &Fr) -> PyResult<Bound<'py, PyBytes
 #[pyfunction]
 pub fn safe_encrypt_field_blocks<'py>(
     py: Python<'py>,
-    key0: &[u8], key1: &[u8], nonce: &[u8],
-    block0: &[u8], block1: &[u8],
-) -> PyResult<(Bound<'py, PyBytes>, Bound<'py, PyBytes>, Bound<'py, PyBytes>)> {
-    let mut key = [decode_field(key0, "key0")?, decode_field(key1, "key1")?];
-    let mut msg = [decode_field(block0, "block0")?, decode_field(block1, "block1")?];
+    key0: &[u8],
+    key1: &[u8],
+    nonce: &[u8],
+    block0: &[u8],
+    block1: &[u8],
+) -> PyResult<(
+    Bound<'py, PyBytes>,
+    Bound<'py, PyBytes>,
+    Bound<'py, PyBytes>,
+)> {
+    let mut key = Zeroizing::new([Fr::ZERO; SAFE_BLOCKS]);
+
+    key[0] = decode_field(key0, "key0")?;
+    key[1] = decode_field(key1, "key1")?;
+
+    let mut msg = Zeroizing::new([Fr::ZERO; SAFE_BLOCKS]);
+
+    msg[0] = decode_field(block0, "block0")?;
+    msg[1] = decode_field(block1, "block1")?;
+
     let nonce = decode_field(nonce, "nonce")?;
-    let answer = encrypt_two_blocks(&key, &nonce, &msg);
-    key.zeroize();
-    msg.zeroize();
-    let answer = answer.map_err(|_| PyValueError::new_err("SAFE encryption failed"))?;
+
+    let answer = encrypt_two_blocks(&key, &nonce, &msg)
+        .map_err(|_| {
+            PyValueError::new_err("SAFE encryption failed")
+        })?;
+
     Ok((
         encode_field(py, &answer[0])?,
         encode_field(py, &answer[1])?,
         encode_field(py, &answer[2])?,
     ))
 }
-
 #[pyfunction]
 pub fn safe_decrypt_field_blocks<'py>(
     py: Python<'py>,
-    key0: &[u8], key1: &[u8], nonce: &[u8],
-    block0: &[u8], block1: &[u8], authentication_tag: &[u8],
-) -> PyResult<(Bound<'py, PyBytes>, Bound<'py, PyBytes>)> {
-    let mut key = [decode_field(key0, "key0")?, decode_field(key1, "key1")?];
+    key0: &[u8],
+    key1: &[u8],
+    nonce: &[u8],
+    block0: &[u8],
+    block1: &[u8],
+    authentication_tag: &[u8],
+) -> PyResult<(
+    Bound<'py, PyBytes>,
+    Bound<'py, PyBytes>,
+)> {
+    let mut key = Zeroizing::new([Fr::ZERO; SAFE_BLOCKS]);
+
+    key[0] = decode_field(key0, "key0")?;
+    key[1] = decode_field(key1, "key1")?;
+
     let nonce = decode_field(nonce, "nonce")?;
+
     let ct = [
         decode_field(block0, "block0")?,
         decode_field(block1, "block1")?,
         decode_field(authentication_tag, "authentication_tag")?,
     ];
-    let answer = decrypt_two_blocks(&key, &nonce, &ct);
-    key.zeroize();
-    let answer = answer.map_err(|_| PyValueError::new_err("SAFE authentication failed"))?;
-    Ok((encode_field(py, &answer[0])?, encode_field(py, &answer[1])?))
+
+    let answer = Zeroizing::new(
+        decrypt_two_blocks(&key, &nonce, &ct)
+            .map_err(|_| {
+                PyValueError::new_err(
+                    "SAFE authentication failed"
+                )
+            })?,
+    );
+
+    Ok((
+        encode_field(py, &answer[0])?,
+        encode_field(py, &answer[1])?,
+    ))
 }
 
 #[pyfunction]

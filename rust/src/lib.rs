@@ -3,6 +3,7 @@ use pyo3::prelude::*;
 mod poseidon;
 mod edwards;
 mod safe;
+mod htae;
 
 // placeholder code just to test setup
 //
@@ -32,5 +33,6 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     poseidon::register(m)?;
     edwards::register(m)?;
     safe::register(m)?;
+    htae::register(m)?;
     Ok(())
 }
