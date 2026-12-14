@@ -5,9 +5,9 @@ The secret key passed to `safe_encrypt_blocks` MUST eventually come from HtAE.
 The plaintext codec is the 31+20-byte profile selected for Shielded Bitcoin.
 """
 
-from __future__ import annotations
+from __future__ import annotations #future is a module that helps with forward compatibility of Python code. The annotations feature allows for postponed evaluation of type hints, which can be useful for avoiding issues with circular imports or when using types that are defined later in the code.
 
-from typing import Final
+from typing import Final #Final is used to indicate that a variable or attribute should not be reassigned after its initial assignment. It is a way to enforce immutability in Python code, providing clarity and preventing accidental changes to important values.
 
 FIELD_BYTES: Final[int] = 32
 NOTE_BYTES: Final[int] = 51
@@ -31,8 +31,8 @@ def pack_note_51(plaintext: bytes) -> tuple[bytes, bytes]:
     if not isinstance(plaintext, bytes) or len(plaintext) != NOTE_BYTES:
         raise ValueError("note plaintext must be exactly 51 bytes")
     return (
-        plaintext[:BLOCK0_BYTES].ljust(FIELD_BYTES, b"\x00"),
-        plaintext[BLOCK0_BYTES:].ljust(FIELD_BYTES, b"\x00"),
+        plaintext[:BLOCK0_BYTES].ljust(FIELD_BYTES, b"\x00"), #ljust pads the first 31 bytes of the plaintext to 32 bytes by adding a null byte at the end, ensuring that it fits into a field element.
+        plaintext[BLOCK0_BYTES:].ljust(FIELD_BYTES, b"\x00"), #again, but this time it takes the remaining 20 bytes of the plaintext and pads it to 32 bytes with null bytes, creating the second field element.
     )
 
 
