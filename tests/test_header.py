@@ -14,7 +14,7 @@ def make_valid_envelope():
         hanchor=100,
         nullifiers=(b"\x01" * 32,),
         ephemeral_public_keys=(b"\x02" * 32,),
-        note_ciphertexts=(b"\x03" * 67,),
+        note_ciphertexts=(b"\x03" * 128,),
         recovery_ciphertext=b"\x04" * 80,
         proof=b"\x05" * 192,
     )

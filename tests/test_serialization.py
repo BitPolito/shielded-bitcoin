@@ -14,7 +14,7 @@ def make_valid_envelope():
         hanchor=100,
         nullifiers=(b"n" * 32, b"m" * 32),
         ephemeral_public_keys=(b"p" * 32, b"q" * 32),
-        note_ciphertexts=(b"c" * 67, b"d" * 67),
+        note_ciphertexts=(b"c" * 128, b"d" * 128),
         recovery_ciphertext=b"r" * 144,
         proof=b"z" * 192,
     )
@@ -341,7 +341,7 @@ def test_envelope_round_trip_variable_arities(
             for i in range(output_count)
         ),
         note_ciphertexts=tuple(
-            bytes([i % 256]) * 67
+            bytes([i % 256]) * 128
             for i in range(output_count)
         ),
         recovery_ciphertext=(
@@ -373,19 +373,20 @@ def test_envelope_round_trip_variable_arities(
 @pytest.mark.parametrize(
     "truncation_offset",
     [
-        0,    # Empty payload
-        1,    # Incomplete header
-        5,    # Incomplete header
-        6,    # Missing anchor
-        9,    # Incomplete anchor
-        10,   # Missing N and M
-        11,   # Missing M
-        12,   # Missing vectors
-        20,   # Incomplete nullifier vector
-        80,   # Incomplete ephemeral key vector
-        150,  # Incomplete note ciphertext vector
+        0,
+        1,
+        5,
+        6,
+        9,
+        10,
+        11,
+        12,
+        20,
+        80,
+        150,
+        395,  # Incomplete note ciphertext vector
         400,  # Incomplete recovery ciphertext
-        609,  # Incomplete proof
+        731,  # Incomplete proof
     ],
 )
 def test_decoder_rejects_truncation_at_multiple_offsets(
@@ -479,3 +480,119 @@ def test_decoder_rejects_oversized_declared_vectors(
     with pytest.raises(ValueError):
         decode_envelope(malformed)
 
+def test_default_envelope_serialized_size():
+
+    envelope = make_valid_envelope()
+
+    encoded = encode_envelope(envelope)
+
+    expected_size = (
+        6          # Header
+        + 4        # Anchor
+        + 1        # Input count
+        + 1        # Output count
+        + 2 * 32   # Nullifiers
+        + 2 * 32   # Ephemeral public keys
+        + 2 * 128  # Note ciphertexts
+        + 144      # Recovery ciphertext
+        + 192      # Proof
+    )
+
+    assert len(encoded) == expected_size == 732
+
+def test_recipient_channel_envelope_roundtrip():
+
+    from models.note import Note
+
+    from key_derivation.keys import WalletKeys
+    from key_derivation.address import derive_address
+
+    from note_encryption.recipient import (
+        RecipientOutput,
+        encrypt_recipient_note,
+        decrypt_recipient_note,
+    )
+
+    # Two independent recipients.
+    wallets = (
+        WalletKeys(
+            bytes(range(32)),
+            profile="bls12_381",
+        ),
+        WalletKeys(
+            b"\xff" * 32,
+            profile="bls12_381",
+        ),
+    )
+
+    notes = tuple(
+        Note(
+            v=100_000 * (i + 1),
+            d=bytes([i + 1]) * 11,
+            rseed=bytes([i + 1]) * 32,
+        )
+        for i in range(2)
+    )
+
+    addresses = tuple(
+        derive_address(wallet.vk_in, note.d)
+        for wallet, note in zip(wallets, notes)
+    )
+
+    # Encrypt both outputs.
+    outputs = tuple(
+        encrypt_recipient_note(
+            note,
+            address,
+            index,
+        )
+        for index, (note, address) in enumerate(
+            zip(notes, addresses)
+        )
+    )
+
+    # Build the envelope.
+    envelope = Envelope(
+        header=HEADER,
+        hanchor=100,
+        nullifiers=(
+            b"\x01" * 32,
+            b"\x02" * 32,
+        ),
+        ephemeral_public_keys=tuple(
+            output.pk_eph
+            for output in outputs
+        ),
+        note_ciphertexts=tuple(
+            output.ct_note
+            for output in outputs
+        ),
+
+        # Structural placeholders.
+        recovery_ciphertext=bytes(144),
+        proof=bytes(192),
+    )
+
+    # Serialize and parse.
+    encoded = encode_envelope(envelope)
+    decoded = decode_envelope(encoded)
+
+    assert len(encoded) == 732
+    assert decoded == envelope
+    assert encode_envelope(decoded) == encoded
+
+    # Recover each output from the serialized envelope.
+    for index, wallet in enumerate(wallets):
+
+        output = RecipientOutput(
+            pk_eph=decoded.ephemeral_public_keys[index],
+            ct_note=decoded.note_ciphertexts[index],
+        )
+
+        recovered = decrypt_recipient_note(
+            output,
+            wallet.vk_in,
+            index,
+        )
+
+        assert recovered == notes[index]

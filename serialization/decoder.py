@@ -5,11 +5,11 @@
 #N, M	                    Canonical Bitcoin CompactSize
 #Nullifier	                32 byte each
 #Ephimeral public key	    32 byte each
-#Note ciphertext	        67 byte each
-#Recovery ciphertext	    Length determined by format
+# Note ciphertext           128 bytes each for the HtAE profile#Recovery ciphertext	    Length determined by format
 #Proof	                    192 byte, after the body
 
-#These values can be found in the paper at the end of the page 43.
+# Field order follows Appendix A.3.
+# Concrete field sizes are defined by CryptoProfile.
 
 from models.envelope import Envelope
 from models.crypto_profile import CryptoProfile, DEFAULT_PROFILE

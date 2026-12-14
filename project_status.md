@@ -1,5 +1,28 @@
 # Shielded Bitcoin — Project Status
-> **Status update — November 28, 2026.** **Phase 1 is complete within its structural scope.** Development continues on **`main`**. The first experimental cryptographic suite will be **Jubjub + BLS12-381**, with a Rust/arkworks backend exposed to Python through PyO3. **Baby Jubjub + BN254** will be implemented only after the first suite is complete, for comparative benchmarks. The team has agreed to use **Poseidon for hashes and derivations verified inside the ZK circuit**; where this replaces the paper's HKDF-SHA256 hierarchy, it is an explicit BitPolito deviation that requires a concrete specification and security analysis. Historical PoC findings below are retained as reference material, not adopted automatically as project decisions.
+> **Status update — December 14, 2026.**
+> **Phase 1 is structurally complete. Phase 2 and Phase 3
+> are functionally implemented.**
+>
+> Phase 3 implements recipient note encryption,
+> authenticated decryption, batched sender recovery,
+> and sender-side note reconstruction for the experimental
+> Jubjub + BLS12-381 profile.
+>
+> The recipient channel uses Poseidon-based SAFE and HtAE.
+> The sender recovery channel uses HKDF-SHA256 and
+> AES-256-GCM-SIV.
+>
+> Latest confirmed local regression results:
+> **571 Python tests passed and 22 Rust tests passed.**
+>
+> Phase 3 development takes place on `note-encryption`.
+> The final implementation checkpoint is ready for commit
+> and push.
+>
+> Formal security analysis, circuit equivalence, replay
+> consistency and production readiness remain pending.
+> Baby Jubjub + BN254 remains a candidate for subsequent
+> comparative benchmarks.
 
 ## 1. What the paper specifies and what remains open
 The paper provides a reasonably detailed logical protocol, but does not completely specify a concrete cryptographic suite. We must distinguish requirements stated by the paper from implementation choices made by BitPolito.
@@ -15,15 +38,15 @@ The paper provides a reasonably detailed logical protocol, but does not complete
 | Recommended wallet seed | 32 uniformly random bytes |
 | Diversifier | 11 bytes |
 
-### 1.2 Concrete choices still requiring specification
+### 1.2 Concrete choices and remaining specification work
 | Component | Required decision / current direction |
 |---|---|
 | `H_body` | Specify the concrete hash function and domain separation |
 | `H_leaf` | Specify the hash function and Merkle-tree parameters |
 | Proof backend | **First:** Jubjub + BLS12-381 with Rust/arkworks and PyO3; **later:** Baby Jubjub + BN254 for benchmarks |
 | Circuit implementation | Define gadgets and arithmetization; use Poseidon for functions checked in-circuit, as an explicit deviation where the paper specifies HKDF-SHA256 |
-| AEAD | Select a concrete construction satisfying the protocol's security requirements |
-| Encryption KDF | Specify the key schedule for encryption and recovery |
+| AEAD | **Functionally implemented:** Poseidon SAFE + HtAE for recipient encryption; AES-256-GCM-SIV for sender recovery. Formal security analysis remains pending. |
+| Encryption KDF | **Implemented:** Poseidon-based recipient KDF and HtAE key schedule; HKDF-SHA256 for sender recovery. |
 | Nullifier derivation | Instantiate the required function consistently across the wallet and circuit |
 | Encoding | Freeze canonical representations and conventions for the chosen suite |
 
@@ -40,18 +63,20 @@ The paper provides a reasonably detailed logical protocol, but does not complete
 The structural parser currently enforces lengths and canonical CompactSize values. **Curve-point canonicality, subgroup checks and proof validity are not implied by a successful structural parse.**
 
 ## 3. Development plan
+## 3. Development plan
+
 | Phase | Activity | Goal / status |
 |---|---|---|
-| 1 | Data model and serialization | **COMPLETE (structural scope):** notes, envelopes, leaves, state models, profiles, structural encoder/decoder |
-| 2 | Key derivation | **IN PROGRESS:** Phase 2 code recovered onto local `main`; Jubjub scalar order and 32-byte little-endian encoding adopted; HKDF-to-Poseidon refactoring prepared; native Jubjub operations, Poseidon parameters, `DiversifyHash` and ECC tests remain open |
-| 3 | Note encryption | Implement recipient encryption and sender-recovery channel |
+| 1 | Data model and serialization | **COMPLETE (structural scope):** notes, envelopes, leaves, state models, profiles and canonical serialization |
+| 2 | Key derivation | **FUNCTIONALLY COMPLETE:** wallet capabilities, Poseidon derivations, curve operations and diversified addresses |
+| 3 | Note encryption | **FUNCTIONALLY COMPLETE:** recipient encryption, sender recovery and end-to-end integration. Performance analysis pending |
 | 4 | Merkle tree | Implement append operations, roots and Merkle witnesses |
 | 5 | Nullifiers | Implement derivation and double-spend prevention |
 | 6 | Transfer construction | Build the transfer body and `h_body` |
 | 7 | Circuit | Translate the eight Appendix B blocks into constraints |
 | 8 | Groth16 | Implement setup, proving and verification |
 | 9 | Replay engine | Implement the acceptance pipeline and atomic state updates |
-| 10 | Wallet recovery | Decrypt and identify received/sent notes |
+| 10 | Wallet recovery | Scan accepted transfers and reconstruct validated received and sent notes |
 
 ## 4. Development status
 ### 4.1 Phase 1 — Data model and serialization
@@ -226,9 +251,332 @@ All modules needed for key derivation and address management have been implement
 
 It is now possible to implement ECDH in note encryption module using `point_mul()` from `curve.py` and addresses and key derived from `address.py` and `keys.py` and continue with phase 3
  
+### 4.3 Phase 3 — Note encryption
 
+#### 4.3.1 Objective and scope
+
+Phase 3 implements the two encrypted channels described
+in Sections 12.1 and 12.2 of the Shielded Bitcoin paper:
+
+- Recipient encryption, allowing the recipient to recover
+  received notes using `vk_in`.
+- Sender recovery, allowing the sender to reconstruct
+  outgoing payment history using `vk_out`.
+
+The first implementation targets the experimental
+Jubjub + BLS12-381 profile.
+
+Python handles data models, serialization and protocol
+orchestration. Rust, arkworks and PyO3 provide the
+circuit-oriented cryptographic primitives.
+
+Sender recovery uses the Python `cryptography` library.
+
+#### 4.3.2 Implemented components
+
+| Component | Implementation | Status |
+|---|---|---|
+| Note plaintext | `note_encryption/plaintext.py` | Complete |
+| SAFE authenticated encryption | `rust/src/safe.rs`, `sbtc/safe.py` | Complete |
+| HtAE construction | `rust/src/htae.rs`, `sbtc/htae.py` | Complete |
+| Associated data | `note_encryption/associated_data.py` | Complete |
+| Note seed derivation | `rust/src/note_derivation.rs`, `note_encryption/derivation.py` | Complete |
+| ECDH | `note_encryption/ecdh.py` | Complete |
+| Recipient KDF | `rust/src/note_kdf.rs`, `note_encryption/kdf.py` | Complete |
+| Recipient encryption/decryption | `note_encryption/recipient.py` | Complete |
+| Sender recovery | `note_encryption/sender_recovery.py` | Complete |
+| CryptoProfile integration | `models/crypto_profile.py` | Complete |
+| End-to-end integration | `tests/test_note_encryption_e2e.py` | Complete |
+| Performance analysis | Dedicated benchmark suite | Pending |
+
+Completion in this table refers to functional implementation,
+not formal cryptographic security validation.
+
+#### 4.3.3 Project structure
+
+```text
+note_encryption/
+├── __init__.py
+├── plaintext.py
+├── associated_data.py
+├── derivation.py
+├── ecdh.py
+├── kdf.py
+├── recipient.py
+└── sender_recovery.py
+
+sbtc/
+├── safe.py
+└── htae.py
+
+rust/src/
+├── safe.rs
+├── htae.rs
+├── note_derivation.rs
+├── note_kdf.rs
+└── lib.rs
+```
+
+The Phase 3 modules reuse the existing Phase 2 key
+hierarchy, address derivation and elliptic-curve backend.
+
+#### 4.3.4 Recipient encryption construction
+
+The recipient plaintext is encoded as:
+
+`v || d || rseed`
+
+| Field | Size |
+|---|---:|
+| Value (`uint64`, little-endian) | 8 B |
+| Diversifier | 11 B |
+| Note seed | 32 B |
+| Total plaintext | 51 B |
+
+The plaintext is injectively packed into two BLS12-381
+scalar-field elements using 31-byte and 20-byte chunks,
+with canonical zero padding.
+
+The selected Poseidon configuration is:
+
+| Parameter | Value |
+|---|---|
+| Field | BLS12-381 Fr |
+| State width | 3 |
+| Rate | 2 |
+| Capacity | 1 |
+| Full rounds | 8 |
+| Partial rounds | 57 |
+| S-box exponent | 5 |
+
+The recipient encryption pipeline consists of:
+
+1. Derive rho and the ephemeral scalar from rseed.
+2. Derive the ephemeral public key using DiversifyHash.
+3. Compute the ECDH shared point.
+4. Derive the recipient encryption key using Poseidon.
+5. Derive the public nonce and associated data.
+6. Apply the HtAE key schedule.
+7. Encrypt the note using SAFE.
+8. Append the authentication and commitment tags.
+
+The recipient ciphertext is:
+
+`ct_note = c0 || c1 || Ta || Tc`
+
+Each component occupies 32 bytes, resulting in a total
+recipient ciphertext size of 128 bytes.
+
+Associated data binds the profile identifier, the
+coordinates of the ephemeral public key, and the
+output index.
+
+The nonce is deterministically derived from the same
+public context using a separate domain.
+
+The recipient decryptor verifies both HtAE tags,
+decodes the plaintext, and checks consistency between
+the recovered note seed, diversifier, ephemeral scalar
+and published ephemeral public key.
+
+Replay-assigned Merkle leaf verification is deferred
+to subsequent protocol phases.
+
+The rationale and original SAFE/HtAE design decisions
+are documented in:
+
+[Shielded Bitcoin — SAFE and HtAE decisions](Shielded_Bitcoin_Decisioni_SAFE_HtAE.pdf)
+
+#### 4.3.5 Sender recovery construction
+
+The sender recovery channel follows Sections 12.2 and
+16.2 of the paper.
+
+Each recovery record contains:
+
+`pk_d || sk_eph`
+
+Both fields occupy 32 bytes, resulting in a 64-byte
+record.
+
+The recovery plaintext is the ordered concatenation
+of all M recovery records.
+
+A SHA-256 batch-binding digest commits to:
+
+- A dedicated domain separator.
+- The canonical CompactSize output count.
+- The ordered ephemeral public key vector.
+- The ordered recipient ciphertext vector.
+
+The digest is used as the HKDF-SHA256 salt and as
+associated data for the recovery AEAD.
+
+The HKDF input key material is the 32-byte outgoing
+viewing key `vk_out`.
+
+The key schedule produces 44 bytes:
+
+- First 32 bytes: AES-256-GCM-SIV key.
+- Remaining 12 bytes: nonce.
+
+AES-256-GCM-SIV encrypts the entire recovery batch
+with one 16-byte authentication tag.
+
+The recovery ciphertext size is:
+
+`64*M + 16` bytes.
+
+Sender-side reconstruction performs:
+
+1. Recovery batch authentication.
+2. Canonical point and scalar validation.
+3. ECDH shared secret reconstruction.
+4. Recipient key derivation.
+5. HtAE authenticated decryption.
+6. Note seed and ephemeral scalar consistency checks.
+7. Ephemeral public key consistency checks.
+8. Recipient address reconstruction.
+
+The recovery API follows an all-or-nothing policy:
+if any record fails reconstruction, no partial batch
+is returned.
+
+Recovered outgoing notes do not establish spend
+authority or replay validity.
+
+AES-GCM-SIV was selected for its standardized
+authenticated encryption construction, variable-length
+plaintext support and nonce-misuse resistance.
+
+Key privacy and context commitment of the complete
+sender recovery construction remain subject to
+formal security analysis.
+
+#### 4.3.6 Concrete ciphertext and envelope sizes
+
+| Field | Size |
+|---|---:|
+| Header | 6 B |
+| Anchor height | 4 B |
+| Input/output counts | CompactSize |
+| Nullifier | 32 B per input |
+| Ephemeral public key | 32 B per output |
+| Recipient ciphertext | 128 B per output |
+| Sender recovery record | 64 B per output |
+| Sender recovery tag | 16 B per batch |
+| Groth16 proof | 192 B |
+
+For input and output counts below 253:
+
+`EnvelopeSize(N, M) = 220 + 32*N + 224*M`
+
+| Arity | Serialized envelope size |
+|---|---:|
+| 1 input / 1 output | 476 B |
+| 2 inputs / 2 outputs | 732 B |
+| 3 inputs / 5 outputs | 1436 B |
+
+The 2-input/2-output envelope is 122 bytes larger
+than the paper's illustrative 610-byte estimate.
+
+This difference results from replacing the illustrative
+67-byte recipient ciphertext with the implemented
+128-byte HtAE ciphertext.
+
+Variable arities remain supported at the structural
+and encryption layers.
+
+The concrete supported Groth16 arities and Bitcoin
+carrier limits remain to be specified.
+
+The experimental format is not backward-compatible
+with the earlier 67-byte recipient ciphertext format.
+
+#### 4.3.7 Testing and validation
+
+The Phase 3 test suite covers:
+
+- Canonical plaintext and field encoding.
+- Invalid point and scalar rejection.
+- SAFE and HtAE authenticated encryption.
+- Known-answer vectors.
+- Note seed and ephemeral scalar derivation.
+- ECDH correctness.
+- Key derivation and domain separation.
+- Authentication tag tampering.
+- Recipient plaintext consistency.
+- Recovery batch encoding and authentication.
+- Batch-binding digest and output ordering.
+- Compensated recovery record manipulation.
+- Variable input/output arities.
+- End-to-end wallet restoration after serialization.
+
+Latest confirmed local test results:
+
+| Test suite | Result |
+|---|---:|
+| Python | 571 passed |
+| Rust | 22 passed |
+
+Development environment:
+
+- Python 3.13.18.
+- PyO3 0.23.
+- arkworks 0.4.
+- dusk-safe 0.4.0.
+- cryptography 51.0.1 (tested version).
+- cryptography >= 42.0.0 (declared dependency).
+
+End-to-end tests use structural placeholders for
+nullifiers and Groth16 proofs.
+
+Passing tests establish functional correctness for
+the tested cases, not a proof of cryptographic security.
+
+#### 4.3.8 Remaining security and integration obligations
+
+- Formal analysis of the concrete SAFE/HtAE composition.
+- Recipient key privacy and note-opening robustness.
+- Security analysis of the dependency between rseed,
+  ephemeral scalar and encrypted plaintext.
+- Sender recovery key privacy and context commitment.
+- Review of Poseidon input encoding and scalar derivation.
+- Constant-time behavior and secret-memory management.
+- Equivalence between native cryptographic operations
+  and future Groth16 circuit constraints.
+- Merkle leaf verification and replay integration.
+- Production protocol versioning and operational limits.
+
+#### 4.3.9 Phase 3 closure — December 14, 2026
+
+Phase 3 is functionally complete for the experimental
+Jubjub + BLS12-381 profile.
+
+Recipient encryption and sender recovery have been
+integrated with the canonical envelope serializer.
+
+The final regression suite passes all 571 Python tests
+and 22 Rust tests, as confirmed by the developer.
+
+The implementation is ready for its final checkpoint
+commit on the `note-encryption` branch.
+
+The remaining Phase 3.21 activities are:
+
+1. Push the completed implementation and documentation.
+2. Measure performance using Rust debug and release builds.
+
+No architectural refactoring or cryptographic
+optimization is planned at this stage.
 
 ## 5. Cryptographic architecture, prior research and remaining decisions
+> **Historical context:** the architectural analysis below
+> was originally prepared in November 2026. Implementation
+> status and provisional ciphertext sizes have since been
+> superseded by the Phase 2 and Phase 3 checkpoints in
+> Sections 4.2.7 and 4.3.
+
 **Status as of November 28, 2026:** Phase 1 is structurally complete. The PM agreed to implement **Jubjub + BLS12-381 first**, followed by **Baby Jubjub + BN254 only after the first implementation is complete**, to enable comparative benchmarking. Work remains on a single `main` development branch; the relevant Phase 2 sources have been imported into local `main` and are awaiting commit/push. No complete suite has been validated for production use.
 
 **Selection status:** Jubjub + BLS12-381 is approved for the **first experimental implementation**; Baby Jubjub + BN254 is the **second benchmark candidate**. secp256k1 + BLS12-381 is **not** in the current implementation plan. Findings about `bitsagarob/shielded-btc-probe` below describe that repository and do **not** imply that its construction is secure or fully paper-compliant.
@@ -347,4 +695,22 @@ The PoC author also provides the following **estimates extrapolated from gadget 
 
 - [RFC 9771](https\://www.rfc-editor.org/rfc/rfc9771): AEAD commitment properties.
 
-**Conclusion:** **Phase 1 is complete for data models, structural validation, crypto-profile-dependent widths and serialization.** Cryptographic validity is deliberately deferred to subsequent phases. **Phase 2 is in progress**: local Jubjub scalar groundwork and HKDF/Poseidon refactoring are completed; native Jubjub, final Poseidon specifications and diversified addresses remain pending. Baby Jubjub + BN254 follows later for benchmarking. Any in-circuit Poseidon derivation replacing the paper's HKDF-SHA256 must be specified and analyzed as an explicit protocol deviation.
+- [RFC 8452](https://www.rfc-editor.org/rfc/rfc8452):
+  AES-GCM-SIV authenticated encryption.
+  
+**Conclusion:** Phases 1, 2 and 3 are functionally
+complete within their respective implementation scopes.
+
+The experimental Jubjub + BLS12-381 profile provides
+canonical structural serialization, wallet key
+derivation, recipient note encryption and sender
+recovery.
+
+The latest local regression suite passes 571 Python
+tests and 22 Rust tests.
+
+Performance analysis is the remaining Phase 3.21
+activity before proceeding to Phase 4 — Merkle tree.
+
+Formal security validation and production readiness
+have not yet been established.

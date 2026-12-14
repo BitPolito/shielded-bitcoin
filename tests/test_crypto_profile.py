@@ -8,10 +8,11 @@ import pytest
 
 def test_envelope_with_bn254_profile():
     bn254_profile = replace(
-        DEFAULT_PROFILE,
-        name="experimental-bn254",
-        proof_size=128,
-    )
+    DEFAULT_PROFILE,
+    name="experimental-bn254",
+    note_ciphertext_size=67,
+    proof_size=128,
+)
 
     envelope = Envelope(
         header=HEADER,
@@ -33,10 +34,11 @@ def test_envelope_with_bn254_profile():
 
 def test_encoder_with_bn254_profile():
     bn254_profile = replace(
-        DEFAULT_PROFILE,
-        name="experimental-bn254",
-        proof_size=128,
-    )
+    DEFAULT_PROFILE,
+    name="experimental-bn254",
+    note_ciphertext_size=67,
+    proof_size=128,
+)
 
     envelope = Envelope(
         header=HEADER,
@@ -60,10 +62,11 @@ def test_encoder_with_bn254_profile():
 
 def test_encoder_rejects_wrong_profile():
     bn254_profile = replace(
-        DEFAULT_PROFILE,
-        name="experimental-bn254",
-        proof_size=128,
-    )
+    DEFAULT_PROFILE,
+    name="experimental-bn254",
+    note_ciphertext_size=67,
+    proof_size=128,
+)
 
     envelope = Envelope(
         header=HEADER,
@@ -84,10 +87,11 @@ def test_encoder_rejects_wrong_profile():
 
 def test_bn254_profile_round_trip():
     bn254_profile = replace(
-        DEFAULT_PROFILE,
-        name="experimental-bn254",
-        proof_size=128,
-    )
+    DEFAULT_PROFILE,
+    name="experimental-bn254",
+    note_ciphertext_size=67,
+    proof_size=128,
+)
 
     envelope = Envelope(
         header=HEADER,
@@ -113,10 +117,11 @@ def test_bn254_profile_round_trip():
 
 def test_decoder_rejects_wrong_profile():
     bn254_profile = replace(
-        DEFAULT_PROFILE,
-        name="experimental-bn254",
-        proof_size=128,
-    )
+    DEFAULT_PROFILE,
+    name="experimental-bn254",
+    note_ciphertext_size=67,
+    proof_size=128,
+)
 
     envelope = Envelope(
         header=HEADER,
@@ -136,3 +141,13 @@ def test_decoder_rejects_wrong_profile():
             encoded,
             profile=DEFAULT_PROFILE,
         )
+
+def test_default_profile_matches_htae_ciphertext_size():
+
+    from sbtc.htae import HTAE_CIPHERTEXT_BYTES
+
+    assert (
+        DEFAULT_PROFILE.note_ciphertext_size
+        == HTAE_CIPHERTEXT_BYTES
+        == 128
+    )

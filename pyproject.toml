@@ -2,6 +2,13 @@
 requires = ["maturin>=1.5,<2"]
 build-backend = "maturin"
 
+[project]
+name = "sbtc-core"
+dynamic = ["version"]
+dependencies = [
+    "cryptography>=42.0.0",
+]
+
 [tool.maturin]
 manifest-path = "rust/Cargo.toml"
 python-source = "."

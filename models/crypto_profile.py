@@ -55,16 +55,25 @@ class CryptoProfile:
             + self.recovery_tag_size
         )
 
-
-# Current illustrative profile from Appendix A.4.
-# These ciphertext dimensions are provisional until
-# the concrete encryption construction is selected.
+# Experimental Jubjub/BLS12-381 profile.
+#
+# Recipient channel:
+# Poseidon SAFE + HtAE.
+# Ciphertext: c0 || c1 || Ta || Tc = 128 bytes.
+#
+# Sender recovery channel:
+# HKDF-SHA256 + AES-256-GCM-SIV.
+# Recovery record: pk_d || sk_eph = 64 bytes.
+# Recovery batch: 64*M + 16 bytes.
+#
+# Formal security analysis and circuit equivalence
+# remain pending.
 
 DEFAULT_PROFILE = CryptoProfile(
     name="jubjub-bls12-381",
     nullifier_size=32,
     point_size=32,
-    note_ciphertext_size=67,
+    note_ciphertext_size=128,
     recovery_item_size=64,
     recovery_tag_size=16,
     proof_size=192,

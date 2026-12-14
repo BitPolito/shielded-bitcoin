@@ -13,7 +13,7 @@ def make_valid_envelope():
         hanchor=100,
         nullifiers=(b"\x01" * 32, b"\x02" * 32),
         ephemeral_public_keys=(b"\x03" * 32, b"\x04" * 32),
-        note_ciphertexts=(b"\x05" * 67, b"\x06" * 67),
+        note_ciphertexts=(b"\x05" * 128, b"\x06" * 128),
         recovery_ciphertext=b"\x07" * 144,
         proof=b"\x08" * 192
     )
@@ -67,29 +67,44 @@ def test_invalid_nullifier_length_rejected():
         )
 
 
-def test_invalid_note_ciphertext_length_rejected():
-    with pytest.raises(ValueError):
-        Envelope(
-            header=HEADER,
-            hanchor=100,
-            nullifiers=(),
-            ephemeral_public_keys=(b"\x01" * 32,),
-            note_ciphertexts=(b"\x02" * 66,),
-            recovery_ciphertext=b"\x00" * 80,
-            proof=b"\x00" * 192
+@pytest.mark.parametrize(
+    "length",
+    [67, 127, 129],
+)
+def test_invalid_note_ciphertext_length_rejected(
+    length,
+):
+
+    envelope = make_valid_envelope()
+
+    with pytest.raises(
+        ValueError,
+        match="Each note ciphertext must be 128 bytes",
+    ):
+
+        replace(
+            envelope,
+            note_ciphertexts=(
+                b"\x02" * length,
+                envelope.note_ciphertexts[1],
+            ),
         )
 
 
 def test_invalid_recovery_ciphertext_length_rejected():
-    with pytest.raises(ValueError):
-        Envelope(
-            header=HEADER,
-            hanchor=100,
-            nullifiers=(),
-            ephemeral_public_keys=(b"\x01" * 32,),
-            note_ciphertexts=(b"\x02" * 67,),
-            recovery_ciphertext=b"\x00" * 79,
-            proof=b"\x00" * 192
+
+    envelope = make_valid_envelope()
+
+    with pytest.raises(
+        ValueError,
+        match="Invalid recovery ciphertext length",
+    ):
+
+        replace(
+            envelope,
+            recovery_ciphertext=(
+                envelope.recovery_ciphertext[:-1]
+            ),
         )
 
 
@@ -151,7 +166,7 @@ def test_valid_transfer_arities(input_count, output_count):
     )
 
     ciphertexts = tuple(
-        bytes([i % 256]) * 67
+        bytes([i % 256]) * 128
         for i in range(output_count)
     )
 
@@ -193,7 +208,7 @@ def test_invalid_transfer_arities(input_count, output_count):
     )
 
     ciphertexts = tuple(
-        b"\x03" * 67
+        b"\x03" * 128
         for _ in range(output_count)
     )
 

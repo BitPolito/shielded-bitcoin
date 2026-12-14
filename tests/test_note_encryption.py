@@ -64,20 +64,23 @@ def test_note_plaintext_rejects_invalid_length():
 
 
 def test_recipient_output_structure():
+
     output = RecipientOutput(
         pk_eph=b"p" * 32,
-        ct_note=b"c" * 67,
+        ct_note=b"c" * 128,
     )
 
     assert len(output.pk_eph) == 32
-    assert len(output.ct_note) == 67
+    assert len(output.ct_note) == 128
 
 
 def test_recipient_output_rejects_invalid_point_length():
+
     with pytest.raises(ValueError):
+
         RecipientOutput(
             pk_eph=b"p" * 31,
-            ct_note=b"c" * 67,
+            ct_note=b"c" * 128,
         )
 
 

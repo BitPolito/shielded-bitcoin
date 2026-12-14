@@ -13,7 +13,7 @@ def make_valid_envelope():
         hanchor=100,
         nullifiers=(b"n" * 32,),
         ephemeral_public_keys=(b"k" * 32,),
-        note_ciphertexts=(b"c" * 67,),
+        note_ciphertexts=(b"c" * 128,),
         recovery_ciphertext=b"r" * 80,
         proof=b"p" * 192,
     )
